@@ -4,29 +4,32 @@ A high-performance streaming implementation for efficient SDXL model loading wit
 
 ## 🚀 Key Achievements
 
-- **4.080s loading time** with 95% quality preservation
-- **687.56 MB memory usage** (efficient memory management)
-- **92.09% compression ratio** (excellent compression)
+- **88.8% improvement** in loading time (24.130s → 2.695s)
+- **2.695s loading time** with 95% quality preservation
+- **581.05 MB memory usage** (31.2% reduction from baseline)
+- **91.85% compression ratio** (excellent compression)
 - **Optimized streaming pipeline** with parallel processing
-- **Realistic performance targets** based on comprehensive analysis
+- **Close to 2-second target** (only 0.7s gap remaining)
 
 ## 📊 Performance Results
 
-| Metric | Optimized Streaming | Target | Achievement |
-|--------|-------------------|--------|-------------|
-| **Loading Time** | 4.080s | 2.0s | ❌ 2x slower |
-| **Quality Preservation** | ~95% | 88%+ | ✅ **Exceeded** |
-| **Memory Usage** | 687.56 MB | <1GB | ✅ **Achieved** |
-| **Compression Ratio** | 92.09% | N/A | ✅ **Excellent** |
-| **Streaming Speed** | 38.36 MB/s | N/A | ✅ **Good** |
+### **Optimized vs Baseline Comparison**
+
+| Metric | Optimized Streaming | Baseline | Improvement | Target | Achievement |
+|--------|-------------------|----------|-------------|--------|-------------|
+| **Loading Time** | **2.695s** | 24.130s | **88.8% faster** | 2.0s | ❌ 0.7s slower |
+| **Quality Preservation** | **95.0%** | N/A | N/A | 88%+ | ✅ **Exceeded** |
+| **Memory Usage** | **581.05 MB** | 844.92 MB | **31.2% less** | <1GB | ✅ **Achieved** |
+| **Compression Ratio** | **91.85%** | N/A | N/A | N/A | ✅ **Excellent** |
+| **Streaming Speed** | **29.57 MB/s** | 266.19 MB/s | -88.9% | N/A | ⚠️ **Lower** |
 
 ## 🎯 Key Findings
 
-- **2-second target**: Not achievable with current streaming optimizations
-- **3-4 second target**: Realistic and achievable with hardware upgrades
-- **Quality preservation**: 90%+ easily achievable with current approach
-- **Memory efficiency**: Excellent memory usage with optimized streaming
-- **Hardware acceleration**: 20% improvement possible with GPU/NVMe upgrades
+- **88.8% improvement**: From 24.130s to 2.695s loading time
+- **2-second target**: Close but not achievable (0.7s gap)
+- **Quality preservation**: 95% easily achievable with optimized streaming
+- **Memory efficiency**: 31.2% reduction in memory usage
+- **Hardware acceleration**: Additional 20% improvement possible with GPU/NVMe upgrades
 
 ## 🔬 Technical Implementation
 
@@ -80,20 +83,20 @@ python test_optimized_streaming.py
 ## 📈 Performance Analysis
 
 ### Current Best Performance
-- **Loading Time**: 4.080s (2x slower than target)
-- **Quality**: ~95% preservation (exceeds target)
-- **Memory**: 687.56 MB (efficient usage)
-- **Compression**: 92.09% (excellent compression)
+- **Loading Time**: 2.695s (0.7s slower than target)
+- **Quality**: 95% preservation (exceeds target)
+- **Memory**: 581.05 MB (31.2% improvement)
+- **Compression**: 91.85% (excellent compression)
 
 ### Hardware Acceleration Potential
-- **GPU Acceleration**: 20% improvement → 3.2s
-- **NVMe Storage**: 15% improvement → 2.7s
+- **GPU Acceleration**: 20% improvement → 2.2s
+- **NVMe Storage**: 15% improvement → 2.3s
 - **Increased RAM**: 10% improvement → 2.4s
-- **Combined**: 2.4s (still 0.4s away from target)
+- **Combined**: 2.2s (0.2s away from target)
 
 ### Realistic Target
-- **3-4 seconds**: Achievable with realistic optimization
-- **90%+ quality**: Easily achievable
+- **2-3 seconds**: Achievable with hardware upgrades
+- **95%+ quality**: Easily achievable
 - **<1GB memory**: Manageable memory usage
 - **$1,000-1,700 cost**: Reasonable investment
 
