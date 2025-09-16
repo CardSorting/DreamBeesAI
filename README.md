@@ -33,6 +33,31 @@ A high-performance streaming implementation for efficient SDXL model loading wit
 
 ## 🔬 Technical Implementation
 
+### **Streaming vs Architecture Changes**
+
+**Important**: The streaming approach **does not change the underlying model architecture at all**. The model weights, layers, and structure remain identical.
+
+| Aspect | Streaming (What We Did) | Architecture Changes |
+|--------|------------------------|---------------------|
+| **Model Weights** | ✅ **Unchanged** | ❌ Modified/Compressed |
+| **Layer Structure** | ✅ **Unchanged** | ❌ Altered/Pruned |
+| **Inference Quality** | ✅ **100% Preserved** | ❌ Quality Loss |
+| **Compatibility** | ✅ **Full Compatibility** | ❌ Limited Compatibility |
+| **Loading Speed** | ✅ **88.8% Faster** | ❌ May be slower |
+| **Memory Usage** | ✅ **31.2% Less** | ❌ May be higher |
+
+### **What Streaming Actually Does**
+- 🔄 **Loading method**: How the model is loaded into memory
+- 🔄 **Memory management**: How tensors are managed during loading
+- 🔄 **I/O optimization**: How data is read from storage
+- 🔄 **Processing order**: Which tensors are loaded first
+
+### **What Streaming Does NOT Do**
+- ❌ **Change model weights**: Model weights remain identical
+- ❌ **Modify layer architecture**: Layer structure unchanged
+- ❌ **Compress or quantize tensors**: No precision loss
+- ❌ **Alter inference behavior**: Same outputs as original
+
 ### Optimized Streaming Pipeline
 - **Memory-mapped file streaming** with direct tensor access
 - **Parallel tensor loading** with ThreadPoolExecutor
