@@ -73,7 +73,7 @@ class ProductionDiffusionPipeline:
     def _discover_models(self) -> Dict[str, Path]:
         """Discover available models in the model directory."""
         models = {}
-        model_dir = Path(__file__).parent / "model"
+        model_dir = Path(__file__).parent / "model" / "sd15"
         
         if model_dir.exists():
             for model_file in model_dir.glob("*.safetensors"):
@@ -395,7 +395,7 @@ class ProductionDiffusionPipeline:
 
 def list_available_models() -> Dict[str, Any]:
     """List all available models without initializing the pipeline."""
-    model_dir = Path(__file__).parent / "model"
+    model_dir = Path(__file__).parent / "model" / "sd15"
     models = {}
     
     if model_dir.exists():
