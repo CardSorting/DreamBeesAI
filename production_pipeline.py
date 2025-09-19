@@ -100,6 +100,11 @@ class ProductionDiffusionPipeline:
             logger.info(f"📱 Moving pipeline to {self.device}...")
             self.pipe = self.pipe.to(self.torch_device)
             
+            # Explicitly disable safety checker for local deployment
+            if hasattr(self.pipe, 'safety_checker'):
+                self.pipe.safety_checker = None
+                logger.info("🔓 Safety checker disabled for local deployment")
+            
             # Apply optimizations
             logger.info("⚡ Applying performance optimizations...")
             
@@ -239,7 +244,8 @@ class ProductionDiffusionPipeline:
                     num_inference_steps=num_inference_steps,
                     guidance_scale=guidance_scale,
                     generator=generator,
-                    return_dict=True
+                    return_dict=True,
+                    output_type="pil"
                 )
             
             image = result.images[0]
