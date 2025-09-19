@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Optimized Streaming Pipeline for SDXL Models
-============================================
+Optimized Streaming Pipeline for SD1.5 Models
+==============================================
 
 This module addresses identified bottlenecks in the streaming implementation:
 
@@ -52,12 +52,12 @@ logger = logging.getLogger(__name__)
 class OptimizedStreamConfig:
     """Optimized configuration for streaming with bottleneck fixes."""
     # Core streaming parameters
-    chunk_size_mb: int = 150  # Optimized chunk size
-    max_concurrent_chunks: int = 6  # Increased parallelism
-    prefetch_chunks: int = 3  # More aggressive prefetching
+    chunk_size_mb: int = 100  # Optimized chunk size for SD1.5
+    max_concurrent_chunks: int = 4  # Adjusted for smaller model
+    prefetch_chunks: int = 2  # Adjusted prefetching
     
     # Memory management
-    memory_limit_gb: float = 12.0  # Higher limit for optimization
+    memory_limit_gb: float = 8.0  # Adjusted limit for SD1.5
     enable_memory_cleanup: bool = True
     cleanup_threshold: float = 0.75  # More aggressive cleanup
     enable_memory_mapping: bool = True  # Memory-mapped file access
@@ -162,7 +162,7 @@ class OptimizedStreamingPipeline:
         # Background processing
         self._background_tasks: List[asyncio.Task] = []
         
-        logger.info(f"OptimizedStreamingPipeline initialized for {model_path}")
+        logger.info(f"OptimizedStreamingPipeline initialized for SD1.5 model: {model_path}")
         logger.info(f"Device: {self.device}, Chunk size: {self.config.chunk_size_mb}MB")
         logger.info(f"Optimizations: Memory mapping, compression, batched transfers, prioritization")
     
@@ -265,12 +265,11 @@ class OptimizedStreamingPipeline:
         return priorities
     
     def _analyze_components_optimized(self, tensor_info: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-        """Enhanced component analysis with size and priority information."""
+        """Enhanced component analysis with size and priority information for SD1.5."""
         component_patterns = {
-            'unet': ['diffusion_model', 'transformer', 'time_embed', 'conv_in', 'conv_out'],
+            'unet': ['diffusion_model', 'model.diffusion_model', 'time_embed', 'input_blocks', 'middle_block', 'output_blocks', 'out'],
             'vae': ['first_stage_model', 'vae', 'encoder', 'decoder'],
-            'text_encoder': ['text_encoder', 'text_model'],
-            'text_encoder_2': ['text_encoder_2', 'text_model_2'],
+            'text_encoder': ['cond_stage_model', 'text_encoder', 'text_model', 'transformer'],
             'other': []
         }
         
@@ -315,7 +314,6 @@ class OptimizedStreamingPipeline:
             'unet': 10,  # Highest priority
             'vae': 8,
             'text_encoder': 6,
-            'text_encoder_2': 6,
             'other': 1
         }
         return priorities.get(component_name, 1)
@@ -731,15 +729,15 @@ class OptimizedStreamingPipeline:
 
 # Example usage
 async def example_optimized_usage():
-    """Example of how to use the OptimizedStreamingPipeline."""
-    model_path = "/Users/bozoegg/Desktop/dreamfast/model/animagineXL40_v4Opt.safetensors"
+    """Example of how to use the OptimizedStreamingPipeline with SD1.5."""
+    model_path = "/Users/bozoegg/Desktop/dreamfast/model/galmix.safetensors"
     
-    # Create optimized streaming configuration
+    # Create optimized streaming configuration for SD1.5
     config = OptimizedStreamConfig(
-        chunk_size_mb=150,
-        max_concurrent_chunks=6,
-        prefetch_chunks=3,
-        memory_limit_gb=12.0,
+        chunk_size_mb=100,
+        max_concurrent_chunks=4,
+        prefetch_chunks=2,
+        memory_limit_gb=8.0,
         enable_memory_mapping=True,
         enable_tensor_compression=True,
         enable_batched_transfers=True,
