@@ -32,16 +32,20 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 class ProductionDiffusionPipeline:
-    """Production-ready diffusion pipeline with real image generation."""
+    """Production-ready diffusion pipeline with real image generation and hot model switching."""
     
-    def __init__(self, model_path: str, device: str = None):
-        self.model_path = Path(model_path)
+    def __init__(self, model_path: str = None, device: str = None):
+        self.current_model_path = Path(model_path) if model_path else None
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.torch_device = torch.device(self.device)
         
         # Pipeline components
         self.pipe = None
         self.is_loaded = False
+        
+        # Model switching support
+        self.loaded_model_path = None
+        self.available_models = self._discover_models()
         
         # Performance tracking
         self.stats = {
@@ -54,7 +58,9 @@ class ProductionDiffusionPipeline:
         
         logger.info(f"🚀 Initialized Production Diffusion Pipeline")
         logger.info(f"📱 Device: {self.device}")
-        logger.info(f"📁 Model: {self.model_path}")
+        if self.current_model_path:
+            logger.info(f"📁 Initial Model: {self.current_model_path}")
+        logger.info(f"🔄 Available models: {len(self.available_models)}")
     
     def get_memory_usage(self) -> float:
         """Get current memory usage in MB."""
@@ -64,22 +70,88 @@ class ProductionDiffusionPipeline:
             process = psutil.Process()
             return process.memory_info().rss / (1024 * 1024)
     
-    async def load_model(self) -> Dict[str, Any]:
-        """Load model with optimized settings."""
+    def _discover_models(self) -> Dict[str, Path]:
+        """Discover available models in the model directory."""
+        models = {}
+        model_dir = Path(__file__).parent / "model"
+        
+        if model_dir.exists():
+            for model_file in model_dir.glob("*.safetensors"):
+                model_name = model_file.stem
+                models[model_name] = model_file
+                logger.info(f"📦 Found model: {model_name} ({model_file})")
+        
+        return models
+    
+    def get_available_models(self) -> List[str]:
+        """Get list of available model names."""
+        return list(self.available_models.keys())
+    
+    def switch_model(self, model_name: str) -> Dict[str, Any]:
+        """Switch to a different model by name."""
+        if model_name not in self.available_models:
+            raise ValueError(f"Model '{model_name}' not found. Available models: {list(self.available_models.keys())}")
+        
+        new_model_path = self.available_models[model_name]
+        
+        # If it's the same model, no need to reload
+        if self.loaded_model_path == new_model_path:
+            return {
+                "status": "already_loaded",
+                "model": model_name,
+                "model_path": str(new_model_path)
+            }
+        
+        # Clean up current model
         if self.is_loaded:
+            logger.info(f"🧹 Unloading current model: {self.loaded_model_path}")
+            self.cleanup()
+        
+        # Update model path
+        self.current_model_path = new_model_path
+        
+        logger.info(f"🔄 Switching to model: {model_name} ({new_model_path})")
+        
+        return {
+            "status": "switched",
+            "model": model_name,
+            "model_path": str(new_model_path),
+            "previous_model": str(self.loaded_model_path) if self.loaded_model_path else None
+        }
+    
+    async def load_model(self, model_name: str = None) -> Dict[str, Any]:
+        """Load model with optimized settings. Optionally switch to a different model first."""
+        
+        # Handle model switching if requested
+        if model_name:
+            switch_result = self.switch_model(model_name)
+            if switch_result["status"] == "already_loaded":
+                return switch_result
+        
+        # Ensure we have a model to load
+        if not self.current_model_path:
+            if self.available_models:
+                # Default to first available model
+                first_model = list(self.available_models.keys())[0]
+                logger.info(f"🎯 No model specified, defaulting to: {first_model}")
+                self.switch_model(first_model)
+            else:
+                raise ValueError("No models available and no model path specified")
+        
+        if self.is_loaded and self.loaded_model_path == self.current_model_path:
             return {"status": "already_loaded", "loading_time": 0}
         
         start_time = time.time()
         initial_memory = self.get_memory_usage()
         
         try:
-            logger.info("🔄 Loading Stable Diffusion model...")
+            logger.info(f"🔄 Loading Stable Diffusion model: {self.current_model_path}")
             
             # Determine loading method based on file type
-            if self.model_path.suffix == '.safetensors':
+            if self.current_model_path.suffix == '.safetensors':
                 logger.info("📦 Loading from SafeTensors file...")
                 self.pipe = StableDiffusionPipeline.from_single_file(
-                    str(self.model_path),
+                    str(self.current_model_path),
                     torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
                     safety_checker=None,
                     requires_safety_checker=False,
@@ -89,7 +161,7 @@ class ProductionDiffusionPipeline:
             else:
                 logger.info("📦 Loading from pretrained model...")
                 self.pipe = StableDiffusionPipeline.from_pretrained(
-                    str(self.model_path),
+                    str(self.current_model_path),
                     torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
                     safety_checker=None,
                     requires_safety_checker=False,
@@ -147,6 +219,7 @@ class ProductionDiffusionPipeline:
             self.stats["peak_memory_mb"] = max(self.stats.get("peak_memory_mb", 0), final_memory)
             
             self.is_loaded = True
+            self.loaded_model_path = self.current_model_path
             
             logger.info(f"✅ Model loaded successfully in {loading_time:.3f}s")
             logger.info(f"📊 Memory usage: {memory_used:.2f}MB")
@@ -157,7 +230,9 @@ class ProductionDiffusionPipeline:
                 "loading_time": loading_time,
                 "memory_usage_mb": memory_used,
                 "peak_memory_mb": final_memory,
-                "model_size_gb": self.model_path.stat().st_size / (1024**3),
+                "model_size_gb": self.current_model_path.stat().st_size / (1024**3),
+                "model_name": self.current_model_path.stem,
+                "model_path": str(self.current_model_path),
                 "device": self.device,
                 "optimizations_applied": [
                     "attention_slicing",
@@ -196,13 +271,17 @@ class ProductionDiffusionPipeline:
         num_inference_steps: int = 20,
         guidance_scale: float = 7.0,
         seed: Optional[int] = None,
-        scheduler: str = "DPM++ 2M"
+        scheduler: str = "DPM++ 2M",
+        model_name: Optional[str] = None
     ) -> Dict[str, Any]:
         """Generate image using the loaded pipeline."""
         
-        if not self.is_loaded:
-            logger.info("🔄 Model not loaded, loading now...")
-            await self.load_model()
+        if not self.is_loaded or model_name:
+            if model_name:
+                logger.info(f"🔄 Switching to model: {model_name}")
+            else:
+                logger.info("🔄 Model not loaded, loading now...")
+            await self.load_model(model_name)
         
         start_time = time.time()
         initial_memory = self.get_memory_usage()
@@ -311,15 +390,44 @@ class ProductionDiffusionPipeline:
         
         gc.collect()
         self.is_loaded = False
+        self.loaded_model_path = None
         logger.info("✅ Cleanup completed")
+
+def list_available_models() -> Dict[str, Any]:
+    """List all available models without initializing the pipeline."""
+    model_dir = Path(__file__).parent / "model"
+    models = {}
+    
+    if model_dir.exists():
+        for model_file in model_dir.glob("*.safetensors"):
+            model_name = model_file.stem
+            models[model_name] = {
+                "name": model_name,
+                "path": str(model_file),
+                "size_gb": model_file.stat().st_size / (1024**3)
+            }
+    
+    return {
+        "available_models": models,
+        "model_count": len(models),
+        "model_directory": str(model_dir)
+    }
 
 async def main():
     """Main function for command-line usage."""
-    parser = argparse.ArgumentParser(description='Production DreamFast Diffusion Pipeline')
-    parser.add_argument('--model-path', required=True, help='Path to the model file')
-    parser.add_argument('--prompt', required=True, help='Text prompt for generation')
+    parser = argparse.ArgumentParser(description='Production DreamFast Diffusion Pipeline with Hot Model Switching')
+    
+    # Model selection (either by name or path)
+    model_group = parser.add_mutually_exclusive_group()
+    model_group.add_argument('--model-name', help='Name of model to use (from model directory)')
+    model_group.add_argument('--model-path', help='Full path to the model file')
+    
+    # Special command to list available models
+    parser.add_argument('--list-models', action='store_true', help='List all available models and exit')
+    
+    parser.add_argument('--prompt', help='Text prompt for generation')
     parser.add_argument('--negative-prompt', help='Negative prompt')
-    parser.add_argument('--output', required=True, help='Output image path')
+    parser.add_argument('--output', help='Output image path')
     parser.add_argument('--width', type=int, default=512, help='Image width')
     parser.add_argument('--height', type=int, default=512, help='Image height')
     parser.add_argument('--steps', type=int, default=20, help='Inference steps')
@@ -331,25 +439,63 @@ async def main():
     args = parser.parse_args()
     
     try:
-        # Check if model exists
-        model_path = Path(args.model_path)
-        if not model_path.exists():
+        # Handle list models command
+        if args.list_models:
+            models_info = list_available_models()
+            print("RESULT:", json.dumps({
+                "success": True,
+                "command": "list_models",
+                "models": models_info
+            }))
+            return
+        
+        # Validate required arguments for generation
+        if not args.prompt:
             error = {
                 "success": False,
-                "error": f"Model file not found: {args.model_path}"
+                "error": "Missing required argument: --prompt"
             }
-            print(json.dumps(error))
+            print("RESULT:", json.dumps(error))
             sys.exit(1)
         
-        logger.info("🎯 Starting Production DreamFast Pipeline")
-        logger.info(f"📁 Model: {model_path}")
+        if not args.output:
+            error = {
+                "success": False,
+                "error": "Missing required argument: --output"
+            }
+            print("RESULT:", json.dumps(error))
+            sys.exit(1)
+        
+        # Determine model to use
+        model_path = None
+        model_name = None
+        
+        if args.model_path:
+            model_path = Path(args.model_path)
+            if not model_path.exists():
+                error = {
+                    "success": False,
+                    "error": f"Model file not found: {args.model_path}"
+                }
+                print("RESULT:", json.dumps(error))
+                sys.exit(1)
+        elif args.model_name:
+            model_name = args.model_name
+        
+        logger.info("🎯 Starting Production DreamFast Pipeline with Hot Model Switching")
+        if model_path:
+            logger.info(f"📁 Model Path: {model_path}")
+        elif model_name:
+            logger.info(f"🎯 Model Name: {model_name}")
+        else:
+            logger.info("🎯 No model specified, will use first available model")
         logger.info(f"📝 Prompt: {args.prompt}")
         
         # Initialize pipeline
-        pipeline = ProductionDiffusionPipeline(args.model_path, args.device)
+        pipeline = ProductionDiffusionPipeline(str(model_path) if model_path else None, args.device)
         
         # Load model
-        load_result = await pipeline.load_model()
+        load_result = await pipeline.load_model(model_name)
         logger.info(f"📊 Model loading result: {load_result}")
         
         # Generate image
@@ -361,7 +507,8 @@ async def main():
             num_inference_steps=args.steps,
             guidance_scale=args.cfg_scale,
             seed=args.seed,
-            scheduler=args.scheduler
+            scheduler=args.scheduler,
+            model_name=model_name
         )
         
         # Save image
