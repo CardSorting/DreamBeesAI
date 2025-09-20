@@ -178,8 +178,10 @@ class ProductionDiffusionPipeline:
             adapter_name = "add-detail-xl"
             self.pipe.load_lora_weights(str(self.sdxl_lora_path), adapter_name=adapter_name)
             
-            # Set LoRA scale (strength) - typically 0.7-1.0 for detail enhancement
-            lora_scale = 0.8
+            # Set LoRA scale (strength) - Detail tweaker for SDXL works with weights [-3, 3]
+            # Positive weight increases details, negative reduces details
+            # Documentation recommends starting at 1.5
+            lora_scale = 1.5
             self.pipe.set_adapters([adapter_name], adapter_weights=[lora_scale])
             
             self.lora_loaded = True
@@ -683,6 +685,7 @@ class ProductionDiffusionPipeline:
         seed: Optional[int] = None,
         scheduler: str = "DPM++ 2M",
         model_name: Optional[str] = None,
+        lora_scale: Optional[float] = None,
         enable_waifu2x: bool = True,
         waifu2x_method: str = "noise_scale",
         waifu2x_noise_level: int = 1,
@@ -739,6 +742,19 @@ class ProductionDiffusionPipeline:
             width = max(64, (width // 8) * 8)
             height = max(64, (height // 8) * 8)
             
+            # Adjust LoRA scale if specified and model is SDXL with LoRA loaded
+            original_lora_scale = None
+            if lora_scale is not None and self.current_architecture == "sdxl" and self.lora_loaded:
+                # Clamp lora_scale to valid range [-3, 3] as per documentation
+                lora_scale = max(-3.0, min(3.0, lora_scale))
+                logger.info(f"🎯 Adjusting LoRA scale to {lora_scale} for this generation")
+                
+                # Store original scale for restoration later
+                original_lora_scale = 1.5  # Our default scale
+                
+                # Update LoRA scale temporarily
+                self.pipe.set_adapters(["add-detail-xl"], adapter_weights=[lora_scale])
+            
             # Generate image
             logger.info("🚀 Running inference...")
             with torch.inference_mode():
@@ -758,6 +774,11 @@ class ProductionDiffusionPipeline:
             
             # Restore original scheduler
             self.pipe.scheduler = original_scheduler
+            
+            # Restore original LoRA scale if it was temporarily changed
+            if original_lora_scale is not None and self.current_architecture == "sdxl" and self.lora_loaded:
+                self.pipe.set_adapters(["add-detail-xl"], adapter_weights=[original_lora_scale])
+                logger.info(f"🎯 Restored LoRA scale to {original_lora_scale}")
             
             # Performance stats for inference
             inference_time = time.time() - start_time
@@ -848,6 +869,7 @@ class ProductionDiffusionPipeline:
                     "guidance_scale": guidance_scale,
                     "scheduler": scheduler,
                     "seed": seed,
+                    "lora_scale": lora_scale,
                     "enable_waifu2x": enable_waifu2x,
                     "waifu2x_method": waifu2x_method,
                     "waifu2x_noise_level": waifu2x_noise_level,
@@ -990,6 +1012,9 @@ async def main():
     parser.add_argument('--scheduler', default='DPM++ 2M', help='Sampling scheduler')
     parser.add_argument('--device', help='Device to use (cuda/cpu)')
     
+    # LoRA options
+    parser.add_argument('--lora-scale', type=float, help='LoRA scale for SDXL models (range: -3 to 3, default: 1.5). Positive increases details, negative reduces details.')
+    
     # Waifu2x enhancement options
     parser.add_argument('--enable-waifu2x', action='store_true', default=True, help='Enable waifu2x enhancement')
     parser.add_argument('--disable-waifu2x', action='store_true', help='Disable waifu2x enhancement')
@@ -1097,6 +1122,7 @@ async def main():
             seed=args.seed,
             scheduler=args.scheduler,
             model_name=model_name,
+            lora_scale=getattr(args, 'lora_scale', None),
             enable_waifu2x=enable_waifu2x,
             waifu2x_method=args.waifu2x_method,
             waifu2x_noise_level=args.waifu2x_noise_level,
