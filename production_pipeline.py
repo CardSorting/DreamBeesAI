@@ -22,13 +22,9 @@ import gc
 import psutil
 import os
 
-# Import waifu2x processor with graceful fallback
-try:
-    from waifu2x_processor import Waifu2xProcessor
-    WAI2X_AVAILABLE = True
-except ImportError:
-    WAI2X_AVAILABLE = False
-    Waifu2xProcessor = None
+# Legacy waifu2x processor removed - using modern AI-based processors only
+WAI2X_AVAILABLE = False
+Waifu2xProcessor = None
 
 # Import Python-based waifu2x processor as fallback
 try:
@@ -72,8 +68,8 @@ class ProductionDiffusionPipeline:
         self.available_models = self._discover_models()
         self.current_architecture = None
         
-        # Waifu2x integration with modern AI models and fallbacks
-        self.enable_waifu2x = enable_waifu2x and (WAI2X_AVAILABLE or PYTHON_WAI2X_AVAILABLE or MODERN_WAI2X_AVAILABLE)
+        # Modern waifu2x integration with AI models
+        self.enable_waifu2x = enable_waifu2x and (MODERN_WAI2X_AVAILABLE or PYTHON_WAI2X_AVAILABLE)
         self.waifu2x_processor = None
         self.waifu2x_processor_type = None
         
@@ -85,24 +81,10 @@ class ProductionDiffusionPipeline:
                     self.waifu2x_processor_type = "modern_ai"
                     logger.info("✅ Using Modern AI waifu2x processor (Real-ESRGAN + GFPGAN)")
                 except Exception as e:
-                    logger.warning(f"⚠️  Failed to initialize Modern AI waifu2x: {e}, trying fallbacks")
+                    logger.warning(f"⚠️  Failed to initialize Modern AI waifu2x: {e}, trying Python fallback")
                     self.waifu2x_processor = None
             
-            # Try original waifu2x as second choice
-            if not self.waifu2x_processor and WAI2X_AVAILABLE:
-                try:
-                    self.waifu2x_processor = Waifu2xProcessor()
-                    if self.waifu2x_processor.is_available:
-                        self.waifu2x_processor_type = "lua_torch"
-                        logger.info("✅ Using Lua Torch waifu2x processor")
-                    else:
-                        logger.warning("⚠️  Lua Torch waifu2x not available, trying Python fallback")
-                        self.waifu2x_processor = None
-                except Exception as e:
-                    logger.warning(f"⚠️  Failed to initialize Lua waifu2x: {e}, trying Python fallback")
-                    self.waifu2x_processor = None
-            
-            # Try Python waifu2x as final fallback
+            # Try Python waifu2x as fallback
             if not self.waifu2x_processor and PYTHON_WAI2X_AVAILABLE:
                 try:
                     self.waifu2x_processor = PythonWaifu2xProcessor()
@@ -716,7 +698,7 @@ async def main():
     # Waifu2x enhancement options
     parser.add_argument('--enable-waifu2x', action='store_true', default=True, help='Enable waifu2x enhancement')
     parser.add_argument('--disable-waifu2x', action='store_true', help='Disable waifu2x enhancement')
-    parser.add_argument('--waifu2x-method', default='modern_ai', choices=['noise', 'scale', 'noise_scale', 'modern_ai', 'edge_directed', 'texture_synthesis', 'hybrid'], help='Waifu2x processing method')
+    parser.add_argument('--waifu2x-method', default='modern_ai', choices=['modern_ai', 'edge_directed', 'texture_synthesis', 'hybrid'], help='Waifu2x processing method (legacy methods removed)')
     parser.add_argument('--waifu2x-noise-level', type=int, default=1, choices=[0, 1, 2, 3], help='Waifu2x noise reduction level')
     parser.add_argument('--waifu2x-scale', type=float, default=2.0, help='Waifu2x scale factor (up to 8.0 for modern methods)')
     parser.add_argument('--waifu2x-style', default='art', choices=['art', 'photo', 'face'], help='Waifu2x style')
