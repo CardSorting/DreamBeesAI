@@ -1,20 +1,86 @@
-# Core dependencies for async streaming system
+# DreamFast Production Pipeline - Main Requirements
+# ================================================
+# Unified requirements for the main pipeline and ADetailer integration
+# Resolves version conflicts and removes duplicates
+
+# Core Python packages
+asyncio  # Built-in, no version needed
+typing_extensions>=4.9.0
+
+# Core ML/AI frameworks
 torch>=2.0.0
-numpy>=1.24.0
-asyncio
-aiofiles>=23.0.0
+torchvision>=0.15.1
+torchaudio>=2.0.1
+numpy>=1.26.0
+scipy>=1.13.0
 
-# Model processing dependencies
-safetensors>=0.4.0
-transformers>=4.35.0
+# Diffusion model libraries
 diffusers>=0.24.0
+transformers>=4.35.0
+safetensors>=0.4.3
 accelerate>=0.24.0
+huggingface-hub>=0.23.4
+tokenizers>=0.15.2
 
-# Additional utilities
-psutil>=5.9.0
-tqdm>=4.66.0
-matplotlib>=3.7.0
-seaborn>=0.12.0
+# Computer Vision & Image Processing
+opencv-python>=4.10.0
+pillow>=10.2.0
+ultralytics>=8.2.32
+ultralytics-thop>=0.2.8
+
+# Data Science & Visualization
+matplotlib>=3.9.0
+seaborn>=0.13.2
+pandas>=2.2.2
+contourpy>=1.2.0
+cycler>=0.12.1
+fonttools>=4.53.0
+kiwisolver>=1.4.5
+pyparsing>=3.1.2
+python-dateutil>=2.9.0
+pytz>=2024.1
+
+# Async I/O and File Operations
+aiofiles>=23.0.0
+fsspec>=2024.6.0
+
+# System utilities
+psutil>=5.9.8
+tqdm>=4.66.4
+py-cpuinfo>=9.0.0
+
+# Network and HTTP
+requests>=2.28.1
+urllib3>=1.26.13
+certifi>=2022.12.7
+charset-normalizer>=2.1.1
+idna>=3.4
+
+# Configuration and Data Formats
+PyYAML>=6.0.1
+omegaconf>=2.3.0
+Jinja2>=3.1.3
+MarkupSafe>=2.1.5
+
+# File and package management
+filelock>=3.13.1
+packaging>=24.1
+importlib_metadata>=7.1.0
+zipp>=3.19.2
+
+# Math and symbolic computation
+mpmath>=1.3.0
+sympy>=1.12
+networkx>=3.2.1
+
+# Text processing
+regex>=2024.5.15
+antlr4-python3-runtime>=4.9.3
+
+# Utilities
+six>=1.16.0
+colorama>=0.4.6
+tzdata>=2024.1
 
 # Optional dependencies for advanced features
 h5py>=3.8.0  # For HDF5 output format
@@ -25,3 +91,9 @@ pytest>=7.0.0
 pytest-asyncio>=0.21.0
 black>=23.0.0
 flake8>=6.0.0
+
+# Note: For CUDA support, install PyTorch with CUDA:
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118
+# 
+# For CPU-only installation:
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
