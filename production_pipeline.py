@@ -23,7 +23,7 @@ import psutil
 import os
 
 # Core ML libraries
-from diffusers import StableDiffusionPipeline, DPMSolverMultistepScheduler, EulerAncestralDiscreteScheduler, EulerDiscreteScheduler, DDIMScheduler, LMSDiscreteScheduler
+from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline, DPMSolverMultistepScheduler, EulerAncestralDiscreteScheduler, EulerDiscreteScheduler, DDIMScheduler, LMSDiscreteScheduler
 from safetensors.torch import load_file
 import torch.nn.functional as F
 
@@ -46,6 +46,7 @@ class ProductionDiffusionPipeline:
         # Model switching support
         self.loaded_model_path = None
         self.available_models = self._discover_models()
+        self.current_architecture = None
         
         # Performance tracking
         self.stats = {
@@ -70,16 +71,56 @@ class ProductionDiffusionPipeline:
             process = psutil.Process()
             return process.memory_info().rss / (1024 * 1024)
     
-    def _discover_models(self) -> Dict[str, Path]:
-        """Discover available models in the model directory."""
+    def _discover_models(self) -> Dict[str, Dict[str, Any]]:
+        """Discover available models in all architecture directories."""
         models = {}
-        model_dir = Path(__file__).parent / "model" / "sd15"
+        base_model_dir = Path(__file__).parent / "model"
         
-        if model_dir.exists():
-            for model_file in model_dir.glob("*.safetensors"):
+        # SD1.5 models
+        sd15_dir = base_model_dir / "sd15"
+        if sd15_dir.exists():
+            for model_file in sd15_dir.glob("*.safetensors"):
                 model_name = model_file.stem
-                models[model_name] = model_file
-                logger.info(f"📦 Found model: {model_name} ({model_file})")
+                models[model_name] = {
+                    "path": model_file,
+                    "architecture": "sd15",
+                    "recommended_resolutions": [
+                        {"label": "1:1 Square", "width": 512, "height": 512},
+                        {"label": "4:3 Landscape", "width": 683, "height": 512},
+                        {"label": "3:4 Portrait", "width": 512, "height": 683},
+                        {"label": "16:9 Wide", "width": 910, "height": 512},
+                        {"label": "9:16 Tall", "width": 512, "height": 910}
+                    ],
+                    "recommended_cfg": {"min": 7, "max": 15, "default": 7},
+                    "recommended_steps": {"min": 20, "max": 50, "default": 20},
+                    "recommended_samplers": ["Euler a", "Euler", "DPM++ 2M", "DPM++ SDE", "DDIM", "LMS"]
+                }
+                logger.info(f"📦 Found SD1.5 model: {model_name} ({model_file})")
+        
+        # SDXL models
+        sdxl_dir = base_model_dir / "NOOBAIXL"
+        if sdxl_dir.exists():
+            for model_file in sdxl_dir.glob("*.safetensors"):
+                model_name = model_file.stem
+                models[model_name] = {
+                    "path": model_file,
+                    "architecture": "sdxl",
+                    "recommended_resolutions": [
+                        {"label": "768x1344", "width": 768, "height": 1344},
+                        {"label": "832x1216", "width": 832, "height": 1216},
+                        {"label": "896x1152", "width": 896, "height": 1152},
+                        {"label": "1024x1024", "width": 1024, "height": 1024},
+                        {"label": "1024x1536", "width": 1024, "height": 1536},
+                        {"label": "1152x896", "width": 1152, "height": 896},
+                        {"label": "1216x832", "width": 1216, "height": 832},
+                        {"label": "1344x768", "width": 1344, "height": 768},
+                        {"label": "1536x1024", "width": 1536, "height": 1024}
+                    ],
+                    "recommended_cfg": {"min": 3, "max": 5.5, "default": 4},
+                    "recommended_steps": {"min": 28, "max": 28, "default": 28},
+                    "recommended_samplers": ["Euler a", "Euler"]
+                }
+                logger.info(f"📦 Found SDXL model: {model_name} ({model_file})")
         
         return models
     
@@ -92,30 +133,35 @@ class ProductionDiffusionPipeline:
         if model_name not in self.available_models:
             raise ValueError(f"Model '{model_name}' not found. Available models: {list(self.available_models.keys())}")
         
-        new_model_path = self.available_models[model_name]
+        model_info = self.available_models[model_name]
+        new_model_path = model_info["path"]
+        new_architecture = model_info["architecture"]
         
         # If it's the same model, no need to reload
         if self.loaded_model_path == new_model_path:
             return {
                 "status": "already_loaded",
                 "model": model_name,
-                "model_path": str(new_model_path)
+                "model_path": str(new_model_path),
+                "architecture": new_architecture
             }
         
-        # Clean up current model
-        if self.is_loaded:
+        # Clean up current model if architecture changed or model changed
+        if self.is_loaded and (self.current_architecture != new_architecture or self.loaded_model_path != new_model_path):
             logger.info(f"🧹 Unloading current model: {self.loaded_model_path}")
             self.cleanup()
         
-        # Update model path
+        # Update model path and architecture
         self.current_model_path = new_model_path
+        self.current_architecture = new_architecture
         
-        logger.info(f"🔄 Switching to model: {model_name} ({new_model_path})")
+        logger.info(f"🔄 Switching to {new_architecture.upper()} model: {model_name} ({new_model_path})")
         
         return {
             "status": "switched",
             "model": model_name,
             "model_path": str(new_model_path),
+            "architecture": new_architecture,
             "previous_model": str(self.loaded_model_path) if self.loaded_model_path else None
         }
     
@@ -145,12 +191,20 @@ class ProductionDiffusionPipeline:
         initial_memory = self.get_memory_usage()
         
         try:
-            logger.info(f"🔄 Loading Stable Diffusion model: {self.current_model_path}")
+            logger.info(f"🔄 Loading {self.current_architecture.upper()} model: {self.current_model_path}")
+            
+            # Determine pipeline class based on architecture
+            if self.current_architecture == "sdxl":
+                pipeline_class = StableDiffusionXLPipeline
+                logger.info("🎯 Using SDXL pipeline")
+            else:
+                pipeline_class = StableDiffusionPipeline
+                logger.info("🎯 Using SD1.5 pipeline")
             
             # Determine loading method based on file type
             if self.current_model_path.suffix == '.safetensors':
                 logger.info("📦 Loading from SafeTensors file...")
-                self.pipe = StableDiffusionPipeline.from_single_file(
+                self.pipe = pipeline_class.from_single_file(
                     str(self.current_model_path),
                     torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
                     safety_checker=None,
@@ -160,7 +214,7 @@ class ProductionDiffusionPipeline:
                 )
             else:
                 logger.info("📦 Loading from pretrained model...")
-                self.pipe = StableDiffusionPipeline.from_pretrained(
+                self.pipe = pipeline_class.from_pretrained(
                     str(self.current_model_path),
                     torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
                     safety_checker=None,
@@ -395,22 +449,62 @@ class ProductionDiffusionPipeline:
 
 def list_available_models() -> Dict[str, Any]:
     """List all available models without initializing the pipeline."""
-    model_dir = Path(__file__).parent / "model" / "sd15"
+    base_model_dir = Path(__file__).parent / "model"
     models = {}
     
-    if model_dir.exists():
-        for model_file in model_dir.glob("*.safetensors"):
+    # SD1.5 models
+    sd15_dir = base_model_dir / "sd15"
+    if sd15_dir.exists():
+        for model_file in sd15_dir.glob("*.safetensors"):
             model_name = model_file.stem
             models[model_name] = {
                 "name": model_name,
                 "path": str(model_file),
-                "size_gb": model_file.stat().st_size / (1024**3)
+                "size_gb": model_file.stat().st_size / (1024**3),
+                "architecture": "sd15",
+                "recommended_resolutions": [
+                    {"label": "1:1 Square", "width": 512, "height": 512},
+                    {"label": "4:3 Landscape", "width": 683, "height": 512},
+                    {"label": "3:4 Portrait", "width": 512, "height": 683},
+                    {"label": "16:9 Wide", "width": 910, "height": 512},
+                    {"label": "9:16 Tall", "width": 512, "height": 910}
+                ],
+                "recommended_cfg": {"min": 7, "max": 15, "default": 7},
+                "recommended_steps": {"min": 20, "max": 50, "default": 20},
+                "recommended_samplers": ["Euler a", "Euler", "DPM++ 2M", "DPM++ SDE", "DDIM", "LMS"]
+            }
+    
+    # SDXL models
+    sdxl_dir = base_model_dir / "NOOBAIXL"
+    if sdxl_dir.exists():
+        for model_file in sdxl_dir.glob("*.safetensors"):
+            model_name = model_file.stem
+            models[model_name] = {
+                "name": model_name,
+                "path": str(model_file),
+                "size_gb": model_file.stat().st_size / (1024**3),
+                "architecture": "sdxl",
+                "recommended_resolutions": [
+                    {"label": "768x1344", "width": 768, "height": 1344},
+                    {"label": "832x1216", "width": 832, "height": 1216},
+                    {"label": "896x1152", "width": 896, "height": 1152},
+                    {"label": "1024x1024", "width": 1024, "height": 1024},
+                    {"label": "1024x1536", "width": 1024, "height": 1536},
+                    {"label": "1152x896", "width": 1152, "height": 896},
+                    {"label": "1216x832", "width": 1216, "height": 832},
+                    {"label": "1344x768", "width": 1344, "height": 768},
+                    {"label": "1536x1024", "width": 1536, "height": 1024}
+                ],
+                "recommended_cfg": {"min": 3, "max": 5.5, "default": 4},
+                "recommended_steps": {"min": 28, "max": 28, "default": 28},
+                "recommended_samplers": ["Euler a", "Euler"]
             }
     
     return {
         "available_models": models,
         "model_count": len(models),
-        "model_directory": str(model_dir)
+        "model_directory": str(base_model_dir),
+        "architectures": ["sd15", "sdxl"]
     }
 
 async def main():
