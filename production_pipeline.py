@@ -121,6 +121,10 @@ class ProductionDiffusionPipeline:
                 self.adetailer_processor = None
                 self.enable_adetailer = False
         
+        # LoRA configuration
+        self.sdxl_lora_path = Path(__file__).parent / "model" / "NOOBAIXL" / "LoRA" / "add-detail-xl.safetensors"
+        self.lora_loaded = False
+        
         # Performance tracking
         self.stats = {
             "model_loading_time": 0,
@@ -154,19 +158,83 @@ class ProductionDiffusionPipeline:
             process = psutil.Process()
             return process.memory_info().rss / (1024 * 1024)
     
+    def load_sdxl_lora(self) -> Dict[str, Any]:
+        """Load LoRA adapter for SDXL models."""
+        if not self.pipe or self.current_architecture != "sdxl":
+            return {"status": "skipped", "reason": "not_sdxl_model"}
+        
+        if not self.sdxl_lora_path.exists():
+            logger.warning(f"⚠️  SDXL LoRA file not found: {self.sdxl_lora_path}")
+            return {"status": "failed", "reason": "lora_file_not_found", "path": str(self.sdxl_lora_path)}
+        
+        if self.lora_loaded:
+            return {"status": "already_loaded"}
+        
+        try:
+            logger.info(f"🎯 Loading SDXL LoRA adapter: {self.sdxl_lora_path}")
+            
+            # Load LoRA weights using diffusers LoRA functionality
+            # Use the directory path as adapter name for better organization
+            adapter_name = "add-detail-xl"
+            self.pipe.load_lora_weights(str(self.sdxl_lora_path), adapter_name=adapter_name)
+            
+            # Set LoRA scale (strength) - typically 0.7-1.0 for detail enhancement
+            lora_scale = 0.8
+            self.pipe.set_adapters([adapter_name], adapter_weights=[lora_scale])
+            
+            self.lora_loaded = True
+            
+            logger.info(f"✅ SDXL LoRA loaded successfully with scale {lora_scale}")
+            return {
+                "status": "loaded", 
+                "lora_path": str(self.sdxl_lora_path),
+                "lora_scale": lora_scale,
+                "adapter_name": adapter_name
+            }
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to load SDXL LoRA: {e}")
+            return {"status": "failed", "reason": str(e), "path": str(self.sdxl_lora_path)}
+    
     def _discover_models(self) -> Dict[str, Dict[str, Any]]:
         """Discover available models in all architecture directories."""
         models = {}
         base_model_dir = Path(__file__).parent / "model"
         
-        # SD1.5 models
+        # SD1.5 models - prioritize GALFreak as fallback
         sd15_dir = base_model_dir / "sd15"
         if sd15_dir.exists():
+            # First, check for GALFreak.safetensors specifically
+            galfreak_path = sd15_dir / "GALFreak.safetensors"
+            if galfreak_path.exists():
+                models["GALFreak"] = {
+                    "path": galfreak_path,
+                    "architecture": "sd15",
+                    "is_fallback": True,  # Mark as preferred fallback
+                    "recommended_resolutions": [
+                        {"label": "1:1 Square", "width": 512, "height": 512},
+                        {"label": "4:3 Landscape", "width": 683, "height": 512},
+                        {"label": "3:4 Portrait", "width": 512, "height": 683},
+                        {"label": "16:9 Wide", "width": 910, "height": 512},
+                        {"label": "9:16 Tall", "width": 512, "height": 910}
+                    ],
+                    "recommended_cfg": {"min": 7, "max": 15, "default": 7},
+                    "recommended_steps": {"min": 20, "max": 50, "default": 20},
+                    "recommended_samplers": ["Euler a", "Euler", "DPM++ 2M", "DPM++ SDE", "DDIM", "LMS"]
+                }
+                logger.info(f"📦 Found fallback SD1.5 model: GALFreak ({galfreak_path})")
+            
+            # Then discover other SD1.5 models
             for model_file in sd15_dir.glob("*.safetensors"):
                 model_name = model_file.stem
+                # Skip GALFreak since we already added it with special properties
+                if model_name == "GALFreak":
+                    continue
+                    
                 models[model_name] = {
                     "path": model_file,
                     "architecture": "sd15",
+                    "is_fallback": False,
                     "recommended_resolutions": [
                         {"label": "1:1 Square", "width": 512, "height": 512},
                         {"label": "4:3 Landscape", "width": 683, "height": 512},
@@ -188,6 +256,7 @@ class ProductionDiffusionPipeline:
                 models[model_name] = {
                     "path": model_file,
                     "architecture": "sdxl",
+                    "is_fallback": False,
                     "recommended_resolutions": [
                         {"label": "768x1344", "width": 768, "height": 1344},
                         {"label": "832x1216", "width": 832, "height": 1216},
@@ -210,6 +279,23 @@ class ProductionDiffusionPipeline:
     def get_available_models(self) -> List[str]:
         """Get list of available model names."""
         return list(self.available_models.keys())
+    
+    def get_fallback_model(self) -> Optional[str]:
+        """Get the preferred fallback model name."""
+        # First, look for GALFreak specifically
+        if "GALFreak" in self.available_models:
+            return "GALFreak"
+        
+        # Then look for any model marked as fallback
+        for model_name, model_info in self.available_models.items():
+            if model_info.get("is_fallback", False):
+                return model_name
+        
+        # Finally, return the first available model
+        if self.available_models:
+            return list(self.available_models.keys())[0]
+        
+        return None
     
     def switch_model(self, model_name: str) -> Dict[str, Any]:
         """Switch to a different model by name."""
@@ -259,11 +345,10 @@ class ProductionDiffusionPipeline:
         
         # Ensure we have a model to load
         if not self.current_model_path:
-            if self.available_models:
-                # Default to first available model
-                first_model = list(self.available_models.keys())[0]
-                logger.info(f"🎯 No model specified, defaulting to: {first_model}")
-                self.switch_model(first_model)
+            fallback_model = self.get_fallback_model()
+            if fallback_model:
+                logger.info(f"🎯 No model specified, using fallback model: {fallback_model}")
+                self.switch_model(fallback_model)
             else:
                 raise ValueError("No models available and no model path specified")
         
@@ -287,30 +372,48 @@ class ProductionDiffusionPipeline:
             # Determine loading method based on file type
             if self.current_model_path.suffix == '.safetensors':
                 logger.info("📦 Loading from SafeTensors file...")
-                self.pipe = pipeline_class.from_single_file(
-                    str(self.current_model_path),
-                    torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
-                    safety_checker=None,
-                    requires_safety_checker=False,
-                    use_safetensors=True,
-                    load_safety_checker=False
-                )
+                
+                # Different parameters for SDXL vs SD1.5
+                if self.current_architecture == "sdxl":
+                    self.pipe = pipeline_class.from_single_file(
+                        str(self.current_model_path),
+                        torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
+                        use_safetensors=True
+                    )
+                else:
+                    self.pipe = pipeline_class.from_single_file(
+                        str(self.current_model_path),
+                        torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
+                        safety_checker=None,
+                        requires_safety_checker=False,
+                        use_safetensors=True,
+                        load_safety_checker=False
+                    )
             else:
                 logger.info("📦 Loading from pretrained model...")
-                self.pipe = pipeline_class.from_pretrained(
-                    str(self.current_model_path),
-                    torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
-                    safety_checker=None,
-                    requires_safety_checker=False,
-                    use_safetensors=True
-                )
+                
+                # Different parameters for SDXL vs SD1.5
+                if self.current_architecture == "sdxl":
+                    self.pipe = pipeline_class.from_pretrained(
+                        str(self.current_model_path),
+                        torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
+                        use_safetensors=True
+                    )
+                else:
+                    self.pipe = pipeline_class.from_pretrained(
+                        str(self.current_model_path),
+                        torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
+                        safety_checker=None,
+                        requires_safety_checker=False,
+                        use_safetensors=True
+                    )
             
             # Move to device
             logger.info(f"📱 Moving pipeline to {self.device}...")
             self.pipe = self.pipe.to(self.torch_device)
             
-            # Explicitly disable safety checker for local deployment
-            if hasattr(self.pipe, 'safety_checker'):
+            # Explicitly disable safety checker for local deployment (SD1.5 only)
+            if hasattr(self.pipe, 'safety_checker') and self.current_architecture != "sdxl":
                 self.pipe.safety_checker = None
                 logger.info("🔓 Safety checker disabled for local deployment")
             
@@ -347,6 +450,13 @@ class ProductionDiffusionPipeline:
             )
             logger.info("✅ Set DPM++ 2M scheduler as default")
             
+            # Load LoRA adapter for SDXL models
+            lora_result = self.load_sdxl_lora()
+            if lora_result["status"] == "loaded":
+                logger.info(f"🎯 SDXL LoRA adapter loaded: {lora_result['lora_path']}")
+            elif lora_result["status"] == "failed":
+                logger.warning(f"⚠️  Failed to load SDXL LoRA: {lora_result['reason']}")
+            
             loading_time = time.time() - start_time
             final_memory = self.get_memory_usage()
             memory_used = final_memory - initial_memory
@@ -371,6 +481,7 @@ class ProductionDiffusionPipeline:
                 "model_name": self.current_model_path.stem,
                 "model_path": str(self.current_model_path),
                 "device": self.device,
+                "lora_info": lora_result if lora_result["status"] in ["loaded", "failed"] else None,
                 "optimizations_applied": [
                     "attention_slicing",
                     "memory_efficient_attention" if hasattr(self.pipe, "enable_xformers_memory_efficient_attention") else None,
@@ -788,6 +899,7 @@ class ProductionDiffusionPipeline:
         gc.collect()
         self.is_loaded = False
         self.loaded_model_path = None
+        self.lora_loaded = False  # Reset LoRA state
         logger.info("✅ Cleanup completed")
 
 def list_available_models() -> Dict[str, Any]:
@@ -800,11 +912,15 @@ def list_available_models() -> Dict[str, Any]:
     if sd15_dir.exists():
         for model_file in sd15_dir.glob("*.safetensors"):
             model_name = model_file.stem
+            # Check if this is GALFreak (our preferred fallback)
+            is_fallback = model_name == "GALFreak"
+            
             models[model_name] = {
                 "name": model_name,
                 "path": str(model_file),
                 "size_gb": model_file.stat().st_size / (1024**3),
                 "architecture": "sd15",
+                "is_fallback": is_fallback,
                 "recommended_resolutions": [
                     {"label": "1:1 Square", "width": 512, "height": 512},
                     {"label": "4:3 Landscape", "width": 683, "height": 512},
@@ -827,6 +943,7 @@ def list_available_models() -> Dict[str, Any]:
                 "path": str(model_file),
                 "size_gb": model_file.stat().st_size / (1024**3),
                 "architecture": "sdxl",
+                "is_fallback": False,
                 "recommended_resolutions": [
                     {"label": "768x1344", "width": 768, "height": 1344},
                     {"label": "832x1216", "width": 832, "height": 1216},
@@ -1031,7 +1148,8 @@ async def main():
             "model_info": {
                 "model_size_gb": load_result.get("model_size_gb", 0),
                 "device": load_result.get("device", "unknown"),
-                "optimizations": load_result.get("optimizations_applied", [])
+                "optimizations": load_result.get("optimizations_applied", []),
+                "lora_info": load_result.get("lora_info", None)
             },
             "waifu2x_info": result.get("waifu2x_enhancement", None),
             "adetailer_info": result.get("adetailer_enhancement", None),
