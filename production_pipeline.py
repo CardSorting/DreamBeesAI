@@ -22,6 +22,30 @@ import gc
 import psutil
 import os
 
+# Import waifu2x processor with graceful fallback
+try:
+    from waifu2x_processor import Waifu2xProcessor
+    WAI2X_AVAILABLE = True
+except ImportError:
+    WAI2X_AVAILABLE = False
+    Waifu2xProcessor = None
+
+# Import Python-based waifu2x processor as fallback
+try:
+    from python_waifu2x_processor import PythonWaifu2xProcessor
+    PYTHON_WAI2X_AVAILABLE = True
+except ImportError:
+    PYTHON_WAI2X_AVAILABLE = False
+    PythonWaifu2xProcessor = None
+
+# Import modern waifu2x processor with AI models
+try:
+    from modern_waifu2x_processor import ModernWaifu2xProcessor
+    MODERN_WAI2X_AVAILABLE = True
+except ImportError:
+    MODERN_WAI2X_AVAILABLE = False
+    ModernWaifu2xProcessor = None
+
 # Core ML libraries
 from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline, DPMSolverMultistepScheduler, EulerAncestralDiscreteScheduler, EulerDiscreteScheduler, DDIMScheduler, LMSDiscreteScheduler
 from safetensors.torch import load_file
@@ -34,7 +58,7 @@ logger = logging.getLogger(__name__)
 class ProductionDiffusionPipeline:
     """Production-ready diffusion pipeline with real image generation and hot model switching."""
     
-    def __init__(self, model_path: str = None, device: str = None):
+    def __init__(self, model_path: str = None, device: str = None, enable_waifu2x: bool = True):
         self.current_model_path = Path(model_path) if model_path else None
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.torch_device = torch.device(self.device)
@@ -48,10 +72,56 @@ class ProductionDiffusionPipeline:
         self.available_models = self._discover_models()
         self.current_architecture = None
         
+        # Waifu2x integration with modern AI models and fallbacks
+        self.enable_waifu2x = enable_waifu2x and (WAI2X_AVAILABLE or PYTHON_WAI2X_AVAILABLE or MODERN_WAI2X_AVAILABLE)
+        self.waifu2x_processor = None
+        self.waifu2x_processor_type = None
+        
+        if self.enable_waifu2x:
+            # Try modern AI waifu2x first (highest quality)
+            if MODERN_WAI2X_AVAILABLE:
+                try:
+                    self.waifu2x_processor = ModernWaifu2xProcessor(device=self.device)
+                    self.waifu2x_processor_type = "modern_ai"
+                    logger.info("✅ Using Modern AI waifu2x processor (Real-ESRGAN + GFPGAN)")
+                except Exception as e:
+                    logger.warning(f"⚠️  Failed to initialize Modern AI waifu2x: {e}, trying fallbacks")
+                    self.waifu2x_processor = None
+            
+            # Try original waifu2x as second choice
+            if not self.waifu2x_processor and WAI2X_AVAILABLE:
+                try:
+                    self.waifu2x_processor = Waifu2xProcessor()
+                    if self.waifu2x_processor.is_available:
+                        self.waifu2x_processor_type = "lua_torch"
+                        logger.info("✅ Using Lua Torch waifu2x processor")
+                    else:
+                        logger.warning("⚠️  Lua Torch waifu2x not available, trying Python fallback")
+                        self.waifu2x_processor = None
+                except Exception as e:
+                    logger.warning(f"⚠️  Failed to initialize Lua waifu2x: {e}, trying Python fallback")
+                    self.waifu2x_processor = None
+            
+            # Try Python waifu2x as final fallback
+            if not self.waifu2x_processor and PYTHON_WAI2X_AVAILABLE:
+                try:
+                    self.waifu2x_processor = PythonWaifu2xProcessor()
+                    self.waifu2x_processor_type = "python_based"
+                    logger.info("✅ Using Python-based waifu2x processor")
+                except Exception as e:
+                    logger.warning(f"⚠️  Failed to initialize Python waifu2x: {e}")
+                    self.waifu2x_processor = None
+            
+            # If none worked, disable waifu2x
+            if not self.waifu2x_processor:
+                logger.warning("⚠️  No waifu2x processor available - disabling waifu2x enhancement")
+                self.enable_waifu2x = False
+        
         # Performance tracking
         self.stats = {
             "model_loading_time": 0,
             "inference_time": 0,
+            "waifu2x_time": 0,
             "total_time": 0,
             "memory_usage_mb": 0,
             "peak_memory_mb": 0
@@ -62,6 +132,10 @@ class ProductionDiffusionPipeline:
         if self.current_model_path:
             logger.info(f"📁 Initial Model: {self.current_model_path}")
         logger.info(f"🔄 Available models: {len(self.available_models)}")
+        if self.enable_waifu2x:
+            logger.info(f"✨ Waifu2x enhancement: ENABLED ({self.waifu2x_processor_type})")
+        else:
+            logger.info(f"⚠️  Waifu2x enhancement: DISABLED")
     
     def get_memory_usage(self) -> float:
         """Get current memory usage in MB."""
@@ -316,6 +390,73 @@ class ProductionDiffusionPipeline:
         else:
             return self.pipe.scheduler
     
+    async def enhance_image_with_waifu2x(
+        self,
+        image: Image.Image,
+        method: str = "noise_scale",
+        noise_level: int = 1,
+        scale: float = 2.0,
+        style: str = "art",
+        tta: bool = False
+    ) -> Tuple[Image.Image, Dict[str, Any]]:
+        """
+        Enhance image using waifu2x with graceful fallback.
+        
+        Args:
+            image: PIL Image to enhance
+            method: Waifu2x method (noise, scale, noise_scale)
+            noise_level: Noise reduction level (0-3)
+            scale: Scale factor (1.0-2.0)
+            style: Style (art, photo)
+            tta: Enable TTA (Test Time Augmentation)
+        
+        Returns:
+            Tuple of (enhanced_image, enhancement_metadata)
+        """
+        if not self.enable_waifu2x or not self.waifu2x_processor:
+            logger.info("⚠️  Waifu2x not available - returning original image")
+            return image, {"method": "fallback", "reason": "waifu2x_disabled"}
+        
+        start_time = time.time()
+        
+        try:
+            logger.info(f"✨ Enhancing image with waifu2x ({method}, scale={scale}, noise={noise_level})")
+            
+            enhanced_image, metadata = await self.waifu2x_processor.process_image(
+                image,
+                method=method,
+                noise_level=noise_level,
+                scale=scale,
+                style=style,
+                tta=tta,
+                timeout=120  # 2 minute timeout
+            )
+            
+            processing_time = time.time() - start_time
+            self.stats["waifu2x_time"] = processing_time
+            
+            if metadata.get("method") == "fallback":
+                logger.warning(f"⚠️  Waifu2x failed: {metadata.get('reason')} - using original image")
+            else:
+                logger.info(f"✅ Waifu2x enhancement completed in {processing_time:.3f}s")
+            
+            return enhanced_image, {
+                **metadata,
+                "processing_time": processing_time,
+                "enhancement_applied": metadata.get("method") != "fallback",
+                "processor_type": self.waifu2x_processor_type
+            }
+            
+        except Exception as e:
+            logger.error(f"❌ Waifu2x enhancement failed: {e}")
+            processing_time = time.time() - start_time
+            return image, {
+                "method": "fallback",
+                "reason": f"exception: {str(e)}",
+                "processing_time": processing_time,
+                "enhancement_applied": False
+            }
+    
     async def generate_image(
         self,
         prompt: str,
@@ -326,7 +467,13 @@ class ProductionDiffusionPipeline:
         guidance_scale: float = 7.0,
         seed: Optional[int] = None,
         scheduler: str = "DPM++ 2M",
-        model_name: Optional[str] = None
+        model_name: Optional[str] = None,
+        enable_waifu2x: bool = True,
+        waifu2x_method: str = "noise_scale",
+        waifu2x_noise_level: int = 1,
+        waifu2x_scale: float = 2.0,
+        waifu2x_style: str = "art",
+        waifu2x_tta: bool = False
     ) -> Dict[str, Any]:
         """Generate image using the loaded pipeline."""
         
@@ -386,28 +533,55 @@ class ProductionDiffusionPipeline:
             # Restore original scheduler
             self.pipe.scheduler = original_scheduler
             
-            # Performance stats
+            # Performance stats for inference
             inference_time = time.time() - start_time
             final_memory = self.get_memory_usage()
             memory_used = final_memory - initial_memory
             
             self.stats["inference_time"] = inference_time
-            self.stats["total_time"] = self.stats["model_loading_time"] + inference_time
             self.stats["peak_memory_mb"] = max(self.stats["peak_memory_mb"], final_memory)
             
             logger.info(f"✅ Image generated successfully!")
             logger.info(f"⏱️  Inference time: {inference_time:.3f}s")
-            logger.info(f"📊 Total time: {self.stats['total_time']:.3f}s")
             logger.info(f"💾 Memory usage: {final_memory:.2f}MB")
+            
+            # Apply waifu2x enhancement if enabled
+            enhancement_metadata = None
+            if enable_waifu2x and self.enable_waifu2x:
+                logger.info("✨ Applying waifu2x enhancement...")
+                enhanced_image, enhancement_metadata = await self.enhance_image_with_waifu2x(
+                    image,
+                    method=waifu2x_method,
+                    noise_level=waifu2x_noise_level,
+                    scale=waifu2x_scale,
+                    style=waifu2x_style,
+                    tta=waifu2x_tta
+                )
+                
+                # Use enhanced image if enhancement was successful
+                if enhancement_metadata and enhancement_metadata.get("enhancement_applied", False):
+                    image = enhanced_image
+                    logger.info("✅ Waifu2x enhancement applied successfully")
+                else:
+                    logger.info("⚠️  Waifu2x enhancement failed - using original image")
+            
+            # Final performance stats
+            self.stats["total_time"] = self.stats["model_loading_time"] + self.stats["inference_time"] + self.stats["waifu2x_time"]
+            
+            logger.info(f"📊 Total time: {self.stats['total_time']:.3f}s")
+            if self.stats["waifu2x_time"] > 0:
+                logger.info(f"✨ Waifu2x time: {self.stats['waifu2x_time']:.3f}s")
             
             return {
                 "image": image,
                 "inference_time": inference_time,
+                "waifu2x_time": self.stats["waifu2x_time"],
                 "total_time": self.stats["total_time"],
                 "memory_usage_mb": self.stats["memory_usage_mb"],
                 "peak_memory_mb": self.stats["peak_memory_mb"],
                 "seed_used": seed,
                 "actual_dimensions": {"width": width, "height": height},
+                "waifu2x_enhancement": enhancement_metadata,
                 "parameters": {
                     "prompt": prompt,
                     "negative_prompt": negative_prompt,
@@ -416,7 +590,13 @@ class ProductionDiffusionPipeline:
                     "steps": num_inference_steps,
                     "guidance_scale": guidance_scale,
                     "scheduler": scheduler,
-                    "seed": seed
+                    "seed": seed,
+                    "enable_waifu2x": enable_waifu2x,
+                    "waifu2x_method": waifu2x_method,
+                    "waifu2x_noise_level": waifu2x_noise_level,
+                    "waifu2x_scale": waifu2x_scale,
+                    "waifu2x_style": waifu2x_style,
+                    "waifu2x_tta": waifu2x_tta
                 }
             }
             
@@ -438,6 +618,9 @@ class ProductionDiffusionPipeline:
         if self.pipe:
             del self.pipe
             self.pipe = None
+        
+        if self.waifu2x_processor:
+            self.waifu2x_processor.cleanup()
         
         if self.device == "cuda":
             torch.cuda.empty_cache()
@@ -530,6 +713,15 @@ async def main():
     parser.add_argument('--scheduler', default='DPM++ 2M', help='Sampling scheduler')
     parser.add_argument('--device', help='Device to use (cuda/cpu)')
     
+    # Waifu2x enhancement options
+    parser.add_argument('--enable-waifu2x', action='store_true', default=True, help='Enable waifu2x enhancement')
+    parser.add_argument('--disable-waifu2x', action='store_true', help='Disable waifu2x enhancement')
+    parser.add_argument('--waifu2x-method', default='modern_ai', choices=['noise', 'scale', 'noise_scale', 'modern_ai', 'edge_directed', 'texture_synthesis', 'hybrid'], help='Waifu2x processing method')
+    parser.add_argument('--waifu2x-noise-level', type=int, default=1, choices=[0, 1, 2, 3], help='Waifu2x noise reduction level')
+    parser.add_argument('--waifu2x-scale', type=float, default=2.0, help='Waifu2x scale factor (up to 8.0 for modern methods)')
+    parser.add_argument('--waifu2x-style', default='art', choices=['art', 'photo', 'face'], help='Waifu2x style')
+    parser.add_argument('--waifu2x-tta', action='store_true', help='Enable waifu2x TTA (Test Time Augmentation)')
+    
     args = parser.parse_args()
     
     try:
@@ -585,8 +777,15 @@ async def main():
             logger.info("🎯 No model specified, will use first available model")
         logger.info(f"📝 Prompt: {args.prompt}")
         
+        # Handle waifu2x options
+        enable_waifu2x = args.enable_waifu2x and not args.disable_waifu2x
+        
         # Initialize pipeline
-        pipeline = ProductionDiffusionPipeline(str(model_path) if model_path else None, args.device)
+        pipeline = ProductionDiffusionPipeline(
+            str(model_path) if model_path else None, 
+            args.device, 
+            enable_waifu2x=enable_waifu2x
+        )
         
         # Load model
         load_result = await pipeline.load_model(model_name)
@@ -602,7 +801,13 @@ async def main():
             guidance_scale=args.cfg_scale,
             seed=args.seed,
             scheduler=args.scheduler,
-            model_name=model_name
+            model_name=model_name,
+            enable_waifu2x=enable_waifu2x,
+            waifu2x_method=args.waifu2x_method,
+            waifu2x_noise_level=args.waifu2x_noise_level,
+            waifu2x_scale=args.waifu2x_scale,
+            waifu2x_style=args.waifu2x_style,
+            waifu2x_tta=args.waifu2x_tta
         )
         
         # Save image
@@ -626,6 +831,7 @@ async def main():
             "stats": {
                 "loading_time": load_result.get("loading_time", 0),
                 "inference_time": result["inference_time"],
+                "waifu2x_time": result.get("waifu2x_time", 0),
                 "total_time": result["total_time"],
                 "memory_usage_mb": result["memory_usage_mb"],
                 "peak_memory_mb": result["peak_memory_mb"],
@@ -637,6 +843,7 @@ async def main():
                 "device": load_result.get("device", "unknown"),
                 "optimizations": load_result.get("optimizations_applied", [])
             },
+            "waifu2x_info": result.get("waifu2x_enhancement", None),
             "actual_dimensions": result["actual_dimensions"]
         }
         
@@ -645,7 +852,17 @@ async def main():
         logger.info(f"   ⏱️  Total time: {final_result['stats']['total_time']:.3f}s")
         logger.info(f"   📊 Memory usage: {final_result['stats']['memory_usage_mb']:.2f}MB")
         logger.info(f"   🎯 Peak memory: {final_result['stats']['peak_memory_mb']:.2f}MB")
+        if final_result['stats']['waifu2x_time'] > 0:
+            logger.info(f"   ✨ Waifu2x time: {final_result['stats']['waifu2x_time']:.3f}s")
         logger.info(f"   🌟 Quality score: {final_result['stats']['quality_score']}")
+        
+        # Log waifu2x enhancement info
+        if final_result.get('waifu2x_info'):
+            waifu2x_info = final_result['waifu2x_info']
+            if waifu2x_info.get('enhancement_applied', False):
+                logger.info(f"✨ Waifu2x enhancement applied: {waifu2x_info.get('method', 'unknown')}")
+            else:
+                logger.info(f"⚠️  Waifu2x enhancement failed: {waifu2x_info.get('reason', 'unknown')}")
         
         # Output result for Node.js integration
         print("RESULT:", json.dumps(final_result))
