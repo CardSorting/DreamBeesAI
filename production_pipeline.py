@@ -9,7 +9,7 @@ Real Stable Diffusion inference with optimized loading and streaming.
 
 # import torch.nn.functional as F
 # from safetensors.torch import load_file
-from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline, DPMSolverMultistepScheduler, EulerAncestralDiscreteScheduler, EulerDiscreteScheduler, DDIMScheduler, LMSDiscreteScheduler
+from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline, DPMSolverMultistepScheduler, EulerAncestralDiscreteScheduler, EulerDiscreteScheduler, DDIMScheduler, LMSDiscreteScheduler, VQDiffusionPipeline
 import argparse
 import asyncio
 import json
@@ -282,6 +282,35 @@ class ProductionDiffusionPipeline:
                 }
                 logger.info(f"📦 Found SDXL model: {model_name} ({model_file})")
 
+        # V-pred models
+        vpred_dir = base_model_dir / "VPRED"
+        if vpred_dir.exists():
+            for model_file in vpred_dir.glob("*.safetensors"):
+                model_name = model_file.stem
+                models[model_name] = {
+                    "path": model_file,
+                    "architecture": "vpred",
+                    "is_fallback": False,
+                    "recommended_resolutions": [
+                        {"label": "512x512", "width": 512, "height": 512},
+                        {"label": "512x768", "width": 512, "height": 768},
+                        {"label": "768x512", "width": 768, "height": 512},
+                        {"label": "768x768", "width": 768, "height": 768},
+                        {"label": "768x1024", "width": 768, "height": 1024},
+                        {"label": "1024x768", "width": 1024, "height": 768},
+                        {"label": "1024x1024", "width": 1024, "height": 1024}
+                    ],
+                    "recommended_cfg": {"min": 5, "max": 7, "default": 6},
+                    "recommended_steps": {"min": 30, "max": 30, "default": 30},
+                    "recommended_samplers": ["Euler a", "Euler", "DPM++ 2M"],
+                    "prediction_type": "v_prediction",
+                    "default_prompts": {
+                        "positive": "masterpiece,best quality,newest,absurdres,highres,very awa",
+                        "negative": "low quality,worst quality,normal quality,text,jpeg artifacts,bad anatomy,old,early,copyright name,watermark,artist name,signature"
+                    }
+                }
+                logger.info(f"📦 Found V-pred model: {model_name} ({model_file})")
+
         return models
 
     def get_available_models(self) -> List[str]:
@@ -374,6 +403,9 @@ class ProductionDiffusionPipeline:
             if self.current_architecture == "sdxl":
                 pipeline_class = StableDiffusionXLPipeline
                 logger.info("🎯 Using SDXL pipeline")
+            elif self.current_architecture == "vpred":
+                pipeline_class = StableDiffusionPipeline  # V-pred models use SD pipeline with v-prediction scheduler
+                logger.info("🎯 Using V-pred pipeline (SD with v-prediction)")
             else:
                 pipeline_class = StableDiffusionPipeline
                 logger.info("🎯 Using SD1.5 pipeline")
@@ -453,11 +485,21 @@ class ProductionDiffusionPipeline:
                 except Exception as e:
                     logger.warning(f"⚠️  Could not enable CPU offload: {e}")
 
-            # Set default scheduler to DPM++ 2M for better quality
-            self.pipe.scheduler = DPMSolverMultistepScheduler.from_config(
-                self.pipe.scheduler.config
-            )
-            logger.info("✅ Set DPM++ 2M scheduler as default")
+            # Set default scheduler based on architecture
+            if self.current_architecture == "vpred":
+                # For V-pred models, use Euler Ancestral with v-prediction
+                scheduler = EulerAncestralDiscreteScheduler.from_config(
+                    self.pipe.scheduler.config
+                )
+                scheduler.config.prediction_type = "v_prediction"
+                self.pipe.scheduler = scheduler
+                logger.info("✅ Set Euler Ancestral scheduler with v-prediction for V-pred model")
+            else:
+                # For other models, use DPM++ 2M for better quality
+                self.pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+                    self.pipe.scheduler.config
+                )
+                logger.info("✅ Set DPM++ 2M scheduler as default")
 
             # Load LoRA adapter for SDXL models
             lora_result = self.load_sdxl_lora()
@@ -506,18 +548,30 @@ class ProductionDiffusionPipeline:
 
     def get_scheduler(self, scheduler_name: str):
         """Get scheduler by name."""
+        config = self.pipe.scheduler.config.copy()
+        
+        # For V-pred models, ensure prediction_type is set correctly
+        if self.current_architecture == "vpred":
+            config.prediction_type = "v_prediction"
+        
         if scheduler_name == "DPM++ 2M":
-            return DPMSolverMultistepScheduler.from_config(self.pipe.scheduler.config)
+            scheduler = DPMSolverMultistepScheduler.from_config(config)
         elif scheduler_name == "Euler a":
-            return EulerAncestralDiscreteScheduler.from_config(self.pipe.scheduler.config)
+            scheduler = EulerAncestralDiscreteScheduler.from_config(config)
         elif scheduler_name == "Euler":
-            return EulerDiscreteScheduler.from_config(self.pipe.scheduler.config)
+            scheduler = EulerDiscreteScheduler.from_config(config)
         elif scheduler_name == "DDIM":
-            return DDIMScheduler.from_config(self.pipe.scheduler.config)
+            scheduler = DDIMScheduler.from_config(config)
         elif scheduler_name == "LMS":
-            return LMSDiscreteScheduler.from_config(self.pipe.scheduler.config)
+            scheduler = LMSDiscreteScheduler.from_config(config)
         else:
-            return self.pipe.scheduler
+            scheduler = self.pipe.scheduler
+        
+        # Ensure V-prediction is set for V-pred models
+        if self.current_architecture == "vpred" and hasattr(scheduler, 'config'):
+            scheduler.config.prediction_type = "v_prediction"
+            
+        return scheduler
 
     async def enhance_image_with_waifu2x(
         self,
@@ -729,6 +783,32 @@ class ProductionDiffusionPipeline:
             logger.info(f"📐 Size: {width}x{height}")
             logger.info(f"⚙️  Steps: {num_inference_steps}, CFG: {guidance_scale}")
             logger.info(f"🎲 Scheduler: {scheduler}")
+            
+            # Apply V-pred model defaults if no prompts provided
+            if self.current_architecture == "vpred":
+                model_info = self.available_models.get(self.current_model_path.stem, {})
+                default_prompts = model_info.get("default_prompts", {})
+                
+                if not prompt.strip():
+                    prompt = default_prompts.get("positive", "masterpiece,best quality,newest,absurdres,highres,very awa")
+                    logger.info(f"🎯 Using V-pred default positive prompt: {prompt}")
+                
+                if not negative_prompt or not negative_prompt.strip():
+                    negative_prompt = default_prompts.get("negative", "low quality,worst quality,normal quality,text,jpeg artifacts,bad anatomy,old,early,copyright name,watermark,artist name,signature")
+                    logger.info(f"🎯 Using V-pred default negative prompt: {negative_prompt}")
+                
+                # Use V-pred recommended settings if not specified
+                if num_inference_steps == 20:  # Default value
+                    num_inference_steps = 30
+                    logger.info("🎯 Using V-pred recommended steps: 30")
+                
+                if guidance_scale == 7.0:  # Default value
+                    guidance_scale = 6.0
+                    logger.info("🎯 Using V-pred recommended CFG: 6.0")
+                
+                if scheduler == "DPM++ 2M":  # Default value
+                    scheduler = "Euler a"
+                    logger.info("🎯 Using V-pred recommended scheduler: Euler a")
 
             # Set scheduler
             original_scheduler = self.pipe.scheduler
@@ -991,11 +1071,41 @@ def list_available_models() -> Dict[str, Any]:
                 "recommended_samplers": ["Euler a", "Euler"]
             }
 
+    # V-pred models
+    vpred_dir = base_model_dir / "VPRED"
+    if vpred_dir.exists():
+        for model_file in vpred_dir.glob("*.safetensors"):
+            model_name = model_file.stem
+            models[model_name] = {
+                "name": model_name,
+                "path": str(model_file),
+                "size_gb": model_file.stat().st_size / (1024**3),
+                "architecture": "vpred",
+                "is_fallback": False,
+                "recommended_resolutions": [
+                    {"label": "512x512", "width": 512, "height": 512},
+                    {"label": "512x768", "width": 512, "height": 768},
+                    {"label": "768x512", "width": 768, "height": 512},
+                    {"label": "768x768", "width": 768, "height": 768},
+                    {"label": "768x1024", "width": 768, "height": 1024},
+                    {"label": "1024x768", "width": 1024, "height": 768},
+                    {"label": "1024x1024", "width": 1024, "height": 1024}
+                ],
+                "recommended_cfg": {"min": 5, "max": 7, "default": 6},
+                "recommended_steps": {"min": 30, "max": 30, "default": 30},
+                "recommended_samplers": ["Euler a", "Euler", "DPM++ 2M"],
+                "prediction_type": "v_prediction",
+                "default_prompts": {
+                    "positive": "masterpiece,best quality,newest,absurdres,highres,very awa",
+                    "negative": "low quality,worst quality,normal quality,text,jpeg artifacts,bad anatomy,old,early,copyright name,watermark,artist name,signature"
+                }
+            }
+
     return {
         "available_models": models,
         "model_count": len(models),
         "model_directory": str(base_model_dir),
-        "architectures": ["sd15", "sdxl"]
+        "architectures": ["sd15", "sdxl", "vpred"]
     }
 
 

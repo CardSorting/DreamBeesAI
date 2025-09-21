@@ -11,6 +11,7 @@ def create_model_registry():
     models = {
         'noobaixl': [],
         'sd15': [],
+        'vpred': [],
         'lora': []
     }
 
@@ -42,6 +43,16 @@ def create_model_registry():
                 'size': model_file.stat().st_size
             })
 
+    # Scan for V-pred models
+    vpred_path = model_base / 'VPRED'
+    if vpred_path.exists():
+        for model_file in vpred_path.glob('*.safetensors'):
+            models['vpred'].append({
+                'name': model_file.stem,
+                'path': str(model_file),
+                'size': model_file.stat().st_size
+            })
+
     # Scan for LoRA models
     lora_path = model_base / 'NOOBAIXL' / 'LoRA'
     if lora_path.exists():
@@ -60,6 +71,7 @@ def create_model_registry():
     print('Model registry created successfully')
     print(f'NOOBAIXL models: {len(models["noobaixl"])}')
     print(f'SD1.5 models: {len(models["sd15"])}')
+    print(f'V-pred models: {len(models["vpred"])}')
     print(f'LoRA models: {len(models["lora"])}')
 
     return models

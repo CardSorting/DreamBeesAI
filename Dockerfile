@@ -53,7 +53,7 @@ RUN pip install torch==2.1.0 torchvision==0.16.0 torchaudio==2.1.0 --index-url h
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Create directories for models and cache first
-RUN mkdir -p /app/model /app/cache /app/temp /app/model/NOOBAIXL /app/model/NOOBAIXL/LoRA /app/model/sd15
+RUN mkdir -p /app/model /app/cache /app/temp /app/model/NOOBAIXL /app/model/NOOBAIXL/LoRA /app/model/sd15 /app/model/VPRED
 
 # Copy requirements and install dependencies first (for better Docker layer caching)
 # This is already done above, so we continue with application code
@@ -70,6 +70,8 @@ RUN echo "=== DreamFast Model Inventory ===" && \
     find /app/model/NOOBAIXL -name "*.safetensors" -exec ls -lh {} \; 2>/dev/null || echo "No NOOBAIXL models found" && \
     echo "SD1.5 Models:" && \
     find /app/model/sd15 -name "*.safetensors" -exec ls -lh {} \; 2>/dev/null || echo "No SD1.5 models found" && \
+    echo "V-pred Models:" && \
+    find /app/model/VPRED -name "*.safetensors" -exec ls -lh {} \; 2>/dev/null || echo "No V-pred models found" && \
     echo "LoRA Models:" && \
     find /app/model -name "*.safetensors" -path "*/LoRA/*" -exec ls -lh {} \; 2>/dev/null || echo "No LoRA models found" && \
     echo "Total Model Directory Size:" && \
@@ -81,6 +83,7 @@ RUN echo "=== DreamFast Model Inventory ===" && \
     echo "- DreamWeb.safetensors: $([ -f /app/model/NOOBAIXL/DreamWeb.safetensors ] && echo 'Present' || echo 'Missing')" && \
     echo "- GALDoll.safetensors: $([ -f /app/model/sd15/GALDoll.safetensors ] && echo 'Present' || echo 'Missing')" && \
     echo "- GALFreak.safetensors: $([ -f /app/model/sd15/GALFreak.safetensors ] && echo 'Present' || echo 'Missing')" && \
+    echo "- DreamVisor.safetensors: $([ -f /app/model/VPRED/DreamVisor.safetensors ] && echo 'Present' || echo 'Missing')" && \
     echo "- add-detail-xl.safetensors: $([ -f /app/model/NOOBAIXL/LoRA/add-detail-xl.safetensors ] && echo 'Present' || echo 'Missing')" && \
     echo "=================================="
 

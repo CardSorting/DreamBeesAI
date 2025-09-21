@@ -154,7 +154,7 @@ def load_model_registry():
             return json.load(f)
     except Exception as e:
         logger.warning(f"Could not load model registry: {str(e)}")
-        return {"noobaixl": [], "sd15": [], "lora": []}
+        return {"noobaixl": [], "sd15": [], "vpred": [], "lora": []}
 
 
 async def initialize_pipeline():
@@ -166,7 +166,8 @@ async def initialize_pipeline():
     # Load and log model registry
     model_registry = load_model_registry()
     logger.info(f"Available models - NOOBAIXL: {len(model_registry['noobaixl'])}, "
-                f"SD1.5: {len(model_registry['sd15'])}, LoRA: {len(model_registry['lora'])}")
+                f"SD1.5: {len(model_registry['sd15'])}, V-pred: {len(model_registry['vpred'])}, "
+                f"LoRA: {len(model_registry['lora'])}")
 
     if model_registry['noobaixl']:
         logger.info("NOOBAIXL models:")
@@ -253,7 +254,7 @@ async def process_request(job: Dict[str, Any]) -> Dict[str, Any]:
         upscale_factor = job_input.get("upscale_factor", 2)
 
         # Model selection
-        model_type = job_input.get("model_type", "sdxl")  # sdxl or sd15
+        model_type = job_input.get("model_type", "sdxl")  # sdxl, sd15, or vpred
         model_path = job_input.get("model_path", None)
 
         # Validate model path if provided
