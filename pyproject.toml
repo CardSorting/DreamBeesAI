@@ -1,0 +1,46 @@
+[tool.pyright]
+# Pyright configuration for DreamFast
+pythonVersion = "3.10"
+include = [
+    "runpod_handler.py",
+    "production_pipeline.py",
+    "adetailer_processor.py",
+    "modern_waifu2x_processor.py",
+    "python_waifu2x_processor.py",
+    "waifu2x_processor.py",
+    "optimized_streaming_pipeline.py",
+    "create_model_registry.py"
+]
+
+# Ignore missing imports that are only available in Docker container
+reportMissingImports = "warning"
+reportMissingTypeStubs = "none"
+
+# Allow untyped imports for external packages
+reportUnknownMemberType = "none"
+reportUnknownVariableType = "none"
+reportUnknownArgumentType = "none"
+
+[tool.black]
+line-length = 100
+target-version = ['py310']
+include = '\.pyi?$'
+extend-exclude = '''
+/(
+  # directories
+  \.eggs
+  | \.git
+  | \.mypy_cache
+  | \.tox
+  | \.venv
+  | build
+  | dist
+  | model
+  | test_outputs
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 100
+multi_line_output = 3

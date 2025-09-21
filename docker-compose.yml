@@ -1,0 +1,104 @@
+version: '3.8'
+
+services:
+  dreamfast:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: dreamfast:latest
+    container_name: dreamfast-pipeline
+    
+    # Environment variables
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TORCH_HOME=/app/cache/torch
+      - TRANSFORMERS_CACHE=/app/cache/transformers
+      - HF_HOME=/app/cache/huggingface
+      - CUDA_VISIBLE_DEVICES=0  # Adjust for your GPU setup
+    
+    # Volumes for persistent data
+    volumes:
+      # Model storage (mount your model directory)
+      - ./model:/app/model:ro
+      # Output directory for generated images
+      - ./outputs:/app/outputs
+      # Cache directory for models and transformers
+      - ./cache:/app/cache
+      # Test outputs
+      - ./test_outputs:/app/test_outputs
+    
+    # Resource limits (adjust based on your hardware)
+    deploy:
+      resources:
+        limits:
+          memory: 8G
+          cpus: '4.0'
+        reservations:
+          memory: 4G
+          cpus: '2.0'
+    
+    # Network configuration
+    networks:
+      - dreamfast-network
+    
+    # Restart policy
+    restart: unless-stopped
+    
+    # Default command (can be overridden)
+    command: ["python", "production_pipeline.py", "--help"]
+    
+    # For GPU support, uncomment the following lines:
+    # runtime: nvidia
+    # environment:
+    #   - NVIDIA_VISIBLE_DEVICES=all
+    #   - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+  # Optional: Development service with different configuration
+  dreamfast-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: dreamfast:latest
+    container_name: dreamfast-dev
+    
+    environment:
+      - PYTHONUNBUFFERED=1
+      - TORCH_HOME=/app/cache/torch
+      - TRANSFORMERS_CACHE=/app/cache/transformers
+      - HF_HOME=/app/cache/huggingface
+    
+    volumes:
+      # Mount source code for development
+      - .:/app
+      - ./cache:/app/cache
+    
+    networks:
+      - dreamfast-network
+    
+    # Interactive mode for development
+    stdin_open: true
+    tty: true
+    
+    # Override command for development
+    command: ["bash"]
+    
+    profiles:
+      - dev
+
+networks:
+  dreamfast-network:
+    driver: bridge
+
+# Optional: For monitoring and logging
+# services:
+#   prometheus:
+#     image: prom/prometheus:latest
+#     container_name: dreamfast-prometheus
+#     ports:
+#       - "9090:9090"
+#     networks:
+#       - dreamfast-network
+#     profiles:
+#       - monitoring

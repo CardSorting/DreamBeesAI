@@ -1,0 +1,15 @@
+{
+    "input": {
+        "prompt": "A beautiful landscape with mountains and a lake, highly detailed, photorealistic",
+        "negative_prompt": "blurry, low quality, distorted, ugly",
+        "width": 1024,
+        "height": 1024,
+        "num_inference_steps": 20,
+        "guidance_scale": 7.5,
+        "seed": 42,
+        "model_type": "sdxl",
+        "use_adetailer": false,
+        "use_upscaling": false,
+        "upscale_factor": 2
+    }
+}

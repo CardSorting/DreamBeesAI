@@ -1,0 +1,15 @@
+{
+    "input": {
+        "prompt": "Portrait of a young woman with beautiful eyes, detailed face, professional photography, studio lighting",
+        "negative_prompt": "blurry, low quality, distorted, ugly, deformed, bad anatomy",
+        "width": 1024,
+        "height": 1024,
+        "num_inference_steps": 30,
+        "guidance_scale": 8.0,
+        "seed": 123456,
+        "model_type": "sdxl",
+        "use_adetailer": true,
+        "use_upscaling": true,
+        "upscale_factor": 2
+    }
+}

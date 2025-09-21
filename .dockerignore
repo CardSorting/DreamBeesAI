@@ -1,0 +1,78 @@
+# Docker ignore file for DreamFast
+# Exclude unnecessary files from Docker build context
+
+# Git and version control
+.git
+.gitignore
+.gitattributes
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Documentation and markdown (keep README_RUNPOD.md)
+*.md
+!README.md
+!README_RUNPOD.md
+
+# Test outputs and temporary files
+test_outputs/
+temp/
+cache/
+*.tmp
+*.temp
+model_registry.json
+
+# Logs
+*.log
+logs/
+
+# Development and testing
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# Docker files (except the main ones)
+docker-compose*.yml
+!docker-compose.yml
+
+# Deployment scripts (we want to keep runpod_deploy.sh)
+# (none currently)
+
+# Large files that aren't needed in container
+# (models are needed, so we don't exclude them)
+
+# Jupyter notebooks
+*.ipynb
+.ipynb_checkpoints/
+
+# Environment variables
+.env
+.env.local
+.env.production
