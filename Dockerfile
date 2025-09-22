@@ -1,6 +1,6 @@
-# DreamFast RunPod Serverless Worker
-# Optimized Docker image for SDXL pipeline with GPU support
-FROM nvidia/cuda:11.8-devel-ubuntu22.04
+# DreamFast RunPod Serverless Worker with V-pred Support
+# Optimized Docker image for SDXL and V-pred pipeline with GPU support
+FROM python:3.10-slim
 
 # Set environment variables
 ENV DEBIAN_FRONTEND=noninteractive
@@ -14,10 +14,6 @@ WORKDIR /app
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
-    python3.10 \
-    python3.10-dev \
-    python3-pip \
-    python3.10-venv \
     git \
     wget \
     curl \
@@ -30,15 +26,16 @@ RUN apt-get update && apt-get install -y \
     libgoogle-perftools4 \
     libtcmalloc-minimal4 \
     ffmpeg \
-    libsm6 \
-    libxext6 \
     libfontconfig1 \
     libxrender1 \
-    libgl1-mesa-glx \
+    build-essential \
+    libglib2.0-dev \
+    libsm6 \
+    libxext6 \
+    libxrender1 \
+    libfontconfig1 \
+    libgl1-mesa-dev \
     && rm -rf /var/lib/apt/lists/*
-
-# Create symbolic link for python
-RUN ln -sf /usr/bin/python3.10 /usr/bin/python
 
 # Upgrade pip and install wheel
 RUN python -m pip install --upgrade pip setuptools wheel
@@ -47,7 +44,7 @@ RUN python -m pip install --upgrade pip setuptools wheel
 COPY requirements.txt /app/
 
 # Install PyTorch with CUDA support first (specific versions for stability)
-RUN pip install torch==2.1.0 torchvision==0.16.0 torchaudio==2.1.0 --index-url https://download.pytorch.org/whl/cu118
+RUN pip install torch==2.0.1 torchvision==0.15.2 torchaudio==2.0.2 --index-url https://download.pytorch.org/whl/cu121
 
 # Install other Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
