@@ -795,7 +795,10 @@ async def example_optimized_usage():
         # Get optimized statistics
         stats = streamer.get_optimized_stats()
         print("Optimized streaming completed!")
-        print(f"Total time: {stats.end_time - stats.start_time:.2f}s")
+        if stats.end_time is not None:
+            print(f"Total time: {stats.end_time - stats.start_time:.2f}s")
+        else:
+            print("Total time: Not available (end_time not set)")
         print(f"Peak memory: {stats.peak_memory_mb:.2f}MB")
         print(f"Compression ratios: {stats.compression_ratios}")
         print(f"Bottleneck analysis: {stats.bottleneck_analysis}")

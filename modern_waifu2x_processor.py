@@ -27,12 +27,15 @@ try:
     REALSERGAN_AVAILABLE = True
 except ImportError:
     REALSERGAN_AVAILABLE = False
+    RealESRGANer = None  # type: ignore
+    RRDBNet = None  # type: ignore
 
 try:
     from gfpgan import GFPGANer
     GFPGAN_AVAILABLE = True
 except ImportError:
     GFPGAN_AVAILABLE = False
+    GFPGANer = None  # type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +62,7 @@ class ModernWaifu2xProcessor:
 
     def _initialize_models(self):
         """Initialize modern super-resolution models."""
-        if REALSERGAN_AVAILABLE:
+        if REALSERGAN_AVAILABLE and RRDBNet is not None and RealESRGANer is not None:
             try:
                 # Initialize Real-ESRGAN for general upscaling
                 model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64, num_block=23, num_grow_ch=32, scale=4)
@@ -78,7 +81,7 @@ class ModernWaifu2xProcessor:
                 logger.warning(f"⚠️  Failed to initialize Real-ESRGAN: {e}")
                 self.realesrgan_upsampler = None
 
-        if GFPGAN_AVAILABLE:
+        if GFPGAN_AVAILABLE and GFPGANer is not None:
             try:
                 # Initialize GFPGAN for face enhancement
                 self.gfpgan_enhancer = GFPGANer(
@@ -217,6 +220,10 @@ class ModernWaifu2xProcessor:
     def _apply_gfpgan_denoising(self, img_array: np.ndarray, noise_level: int) -> np.ndarray:
         """Apply GFPGAN for face-specific enhancement."""
         try:
+            if self.gfpgan_enhancer is None:
+                logger.warning("⚠️  GFPGAN enhancer not available")
+                return img_array
+            
             # GFPGAN handles both denoising and enhancement
             _, _, enhanced_img = self.gfpgan_enhancer.enhance(
                 img_array,
@@ -224,7 +231,14 @@ class ModernWaifu2xProcessor:
                 only_center_face=False,
                 paste_back=True
             )
-            return enhanced_img
+            
+            # Handle case where enhanced_img might be None
+            if enhanced_img is not None:
+                return enhanced_img
+            else:
+                logger.warning("⚠️  GFPGAN returned None, using original image")
+                return img_array
+                
         except Exception as e:
             logger.warning(f"⚠️  GFPGAN denoising failed: {e}")
             return img_array

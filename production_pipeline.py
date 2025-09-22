@@ -9,7 +9,13 @@ Real Stable Diffusion inference with optimized loading and streaming.
 
 # import torch.nn.functional as F
 # from safetensors.torch import load_file
-from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline, DPMSolverMultistepScheduler, EulerAncestralDiscreteScheduler, EulerDiscreteScheduler, DDIMScheduler, LMSDiscreteScheduler, VQDiffusionPipeline
+from diffusers.pipelines.stable_diffusion.pipeline_stable_diffusion import StableDiffusionPipeline
+from diffusers.pipelines.stable_diffusion_xl.pipeline_stable_diffusion_xl import StableDiffusionXLPipeline
+from diffusers.schedulers.scheduling_dpmsolver_multistep import DPMSolverMultistepScheduler
+from diffusers.schedulers.scheduling_euler_ancestral_discrete import EulerAncestralDiscreteScheduler
+from diffusers.schedulers.scheduling_euler_discrete import EulerDiscreteScheduler
+from diffusers.schedulers.scheduling_ddim import DDIMScheduler
+from diffusers.schedulers.scheduling_lms_discrete import LMSDiscreteScheduler
 import argparse
 import asyncio
 import json
@@ -45,13 +51,6 @@ except ImportError:
     MODERN_WAI2X_AVAILABLE = False
     ModernWaifu2xProcessor = None
 
-# Import ADetailer processor
-try:
-    from adetailer_processor import ADetailerProcessor
-    ADETAILER_AVAILABLE = True
-except ImportError:
-    ADETAILER_AVAILABLE = False
-    ADetailerProcessor = None
 
 # Core ML libraries
 
@@ -65,10 +64,9 @@ class ProductionDiffusionPipeline:
 
     def __init__(
             self,
-            model_path: str = None,
-            device: str = None,
-            enable_waifu2x: bool = True,
-            enable_adetailer: bool = True):
+            model_path: Optional[str] = None,
+            device: Optional[str] = None,
+            enable_waifu2x: bool = True):
         self.current_model_path = Path(model_path) if model_path else None
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.torch_device = torch.device(self.device)
@@ -87,13 +85,10 @@ class ProductionDiffusionPipeline:
         self.waifu2x_processor = None
         self.waifu2x_processor_type = None
 
-        # ADetailer integration
-        self.enable_adetailer = enable_adetailer and ADETAILER_AVAILABLE
-        self.adetailer_processor = None
 
         if self.enable_waifu2x:
             # Try modern AI waifu2x first (highest quality)
-            if MODERN_WAI2X_AVAILABLE:
+            if MODERN_WAI2X_AVAILABLE and ModernWaifu2xProcessor:
                 try:
                     self.waifu2x_processor = ModernWaifu2xProcessor(device=self.device)
                     self.waifu2x_processor_type = "modern_ai"
@@ -103,7 +98,7 @@ class ProductionDiffusionPipeline:
                     self.waifu2x_processor = None
 
             # Try Python waifu2x as fallback
-            if not self.waifu2x_processor and PYTHON_WAI2X_AVAILABLE:
+            if not self.waifu2x_processor and PYTHON_WAI2X_AVAILABLE and PythonWaifu2xProcessor:
                 try:
                     self.waifu2x_processor = PythonWaifu2xProcessor()
                     self.waifu2x_processor_type = "python_based"
@@ -117,15 +112,6 @@ class ProductionDiffusionPipeline:
                 logger.warning("⚠️  No waifu2x processor available - disabling waifu2x enhancement")
                 self.enable_waifu2x = False
 
-        # Initialize ADetailer processor
-        if self.enable_adetailer:
-            try:
-                self.adetailer_processor = ADetailerProcessor(device=self.device)
-                logger.info("✅ ADetailer processor initialized")
-            except Exception as e:
-                logger.warning(f"⚠️  Failed to initialize ADetailer: {e}")
-                self.adetailer_processor = None
-                self.enable_adetailer = False
 
         # LoRA configuration
         self.sdxl_lora_path = Path(__file__).parent / "model" / "NOOBAIXL" / "LoRA" / "add-detail-xl.safetensors"
@@ -133,13 +119,12 @@ class ProductionDiffusionPipeline:
 
         # Performance tracking
         self.stats = {
-            "model_loading_time": 0,
-            "inference_time": 0,
-            "waifu2x_time": 0,
-            "adetailer_time": 0,
-            "total_time": 0,
-            "memory_usage_mb": 0,
-            "peak_memory_mb": 0
+            "model_loading_time": 0.0,
+            "inference_time": 0.0,
+            "waifu2x_time": 0.0,
+            "total_time": 0.0,
+            "memory_usage_mb": 0.0,
+            "peak_memory_mb": 0.0
         }
 
         logger.info("🚀 Initialized Production Diffusion Pipeline")
@@ -151,10 +136,6 @@ class ProductionDiffusionPipeline:
             logger.info(f"✨ Waifu2x enhancement: ENABLED ({self.waifu2x_processor_type})")
         else:
             logger.info("⚠️  Waifu2x enhancement: DISABLED")
-        if self.enable_adetailer:
-            logger.info("🎯 ADetailer face enhancement: ENABLED")
-        else:
-            logger.info("⚠️  ADetailer face enhancement: DISABLED")
 
     def get_memory_usage(self) -> float:
         """Get current memory usage in MB."""
@@ -188,7 +169,8 @@ class ProductionDiffusionPipeline:
             # Positive weight increases details, negative reduces details
             # Documentation recommends starting at 1.5
             lora_scale = 1.5
-            self.pipe.set_adapters([adapter_name], adapter_weights=[lora_scale])
+            if self.pipe:
+                self.pipe.set_adapters([adapter_name], adapter_weights=[lora_scale])
 
             self.lora_loaded = True
 
@@ -372,7 +354,7 @@ class ProductionDiffusionPipeline:
             "previous_model": str(self.loaded_model_path) if self.loaded_model_path else None
         }
 
-    async def load_model(self, model_name: str = None) -> Dict[str, Any]:
+    async def load_model(self, model_name: Optional[str] = None) -> Dict[str, Any]:
         """Load model with optimized settings. Optionally switch to a different model first."""
 
         # Handle model switching if requested
@@ -397,7 +379,7 @@ class ProductionDiffusionPipeline:
         initial_memory = self.get_memory_usage()
 
         try:
-            logger.info(f"🔄 Loading {self.current_architecture.upper()} model: {self.current_model_path}")
+            logger.info(f"🔄 Loading {(self.current_architecture or 'unknown').upper()} model: {self.current_model_path}")
 
             # Determine pipeline class based on architecture
             if self.current_architecture == "sdxl":
@@ -411,7 +393,7 @@ class ProductionDiffusionPipeline:
                 logger.info("🎯 Using SD1.5 pipeline")
 
             # Determine loading method based on file type
-            if self.current_model_path.suffix == '.safetensors':
+            if self.current_model_path and self.current_model_path.suffix == '.safetensors':
                 logger.info("📦 Loading from SafeTensors file...")
 
                 # Different parameters for SDXL vs SD1.5
@@ -486,20 +468,20 @@ class ProductionDiffusionPipeline:
                     logger.warning(f"⚠️  Could not enable CPU offload: {e}")
 
             # Set default scheduler based on architecture
-            if self.current_architecture == "vpred":
-                # For V-pred models, use Euler Ancestral with v-prediction
-                scheduler = EulerAncestralDiscreteScheduler.from_config(
-                    self.pipe.scheduler.config
-                )
-                scheduler.config.prediction_type = "v_prediction"
-                self.pipe.scheduler = scheduler
-                logger.info("✅ Set Euler Ancestral scheduler with v-prediction for V-pred model")
-            else:
-                # For other models, use DPM++ 2M for better quality
-                self.pipe.scheduler = DPMSolverMultistepScheduler.from_config(
-                    self.pipe.scheduler.config
-                )
-                logger.info("✅ Set DPM++ 2M scheduler as default")
+            if self.pipe:
+                if self.current_architecture == "vpred":
+                    # For V-pred models, use Euler Ancestral with v-prediction
+                    config = self.pipe.scheduler.config.copy()
+                    config.prediction_type = "v_prediction"
+                    scheduler = EulerAncestralDiscreteScheduler.from_config(config)
+                    self.pipe.scheduler = scheduler
+                    logger.info("✅ Set Euler Ancestral scheduler with v-prediction for V-pred model")
+                else:
+                    # For other models, use DPM++ 2M for better quality
+                    self.pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+                        self.pipe.scheduler.config
+                    )
+                    logger.info("✅ Set DPM++ 2M scheduler as default")
 
             # Load LoRA adapter for SDXL models
             lora_result = self.load_sdxl_lora()
@@ -514,7 +496,7 @@ class ProductionDiffusionPipeline:
 
             self.stats["model_loading_time"] = loading_time
             self.stats["memory_usage_mb"] = memory_used
-            self.stats["peak_memory_mb"] = max(self.stats.get("peak_memory_mb", 0), final_memory)
+            self.stats["peak_memory_mb"] = max(self.stats.get("peak_memory_mb", 0.0), final_memory)
 
             self.is_loaded = True
             self.loaded_model_path = self.current_model_path
@@ -528,8 +510,8 @@ class ProductionDiffusionPipeline:
                 "loading_time": loading_time,
                 "memory_usage_mb": memory_used,
                 "peak_memory_mb": final_memory,
-                "model_size_gb": self.current_model_path.stat().st_size / (1024**3),
-                "model_name": self.current_model_path.stem,
+                "model_size_gb": self.current_model_path.stat().st_size / (1024**3) if self.current_model_path else 0,
+                "model_name": self.current_model_path.stem if self.current_model_path else "unknown",
                 "model_path": str(self.current_model_path),
                 "device": self.device,
                 "lora_info": lora_result if lora_result["status"] in ["loaded", "failed"] else None,
@@ -548,6 +530,8 @@ class ProductionDiffusionPipeline:
 
     def get_scheduler(self, scheduler_name: str):
         """Get scheduler by name."""
+        if not self.pipe:
+            raise ValueError("Pipeline not loaded")
         config = self.pipe.scheduler.config.copy()
         
         # For V-pred models, ensure prediction_type is set correctly
@@ -568,8 +552,13 @@ class ProductionDiffusionPipeline:
             scheduler = self.pipe.scheduler
         
         # Ensure V-prediction is set for V-pred models
-        if self.current_architecture == "vpred" and hasattr(scheduler, 'config'):
-            scheduler.config.prediction_type = "v_prediction"
+        if self.current_architecture == "vpred":
+            try:
+                if hasattr(scheduler, 'config') and hasattr(scheduler.config, 'prediction_type'):  # type: ignore
+                    scheduler.config.prediction_type = "v_prediction"  # type: ignore
+            except (AttributeError, TypeError):
+                # Some schedulers might not support this attribute or might be tuples
+                pass
             
         return scheduler
 
@@ -618,8 +607,9 @@ class ProductionDiffusionPipeline:
             processing_time = time.time() - start_time
             self.stats["waifu2x_time"] = processing_time
 
-            if metadata.get("method") == "fallback":
+            if metadata.get("method") == "fallback" or enhanced_image is None:
                 logger.warning(f"⚠️  Waifu2x failed: {metadata.get('reason')} - using original image")
+                enhanced_image = image
             else:
                 logger.info(f"✅ Waifu2x enhancement completed in {processing_time:.3f}s")
 
@@ -640,100 +630,6 @@ class ProductionDiffusionPipeline:
                 "enhancement_applied": False
             }
 
-    async def enhance_image_with_adetailer(
-        self,
-        image: Image.Image,
-        prompt: str,
-        negative_prompt: Optional[str] = None,
-        detection_model: str = "face",
-        confidence_threshold: float = 0.3,
-        mask_dilation: int = 4,
-        mask_blur: int = 4,
-        mask_padding: int = 32,
-        inpaint_strength: float = 0.4,
-        inpaint_steps: int = 20,
-        inpaint_cfg: float = 7.0,
-        face_prompt: Optional[str] = None,
-        face_negative_prompt: Optional[str] = None
-    ) -> Tuple[Image.Image, Dict[str, Any]]:
-        """
-        Enhance image using ADetailer with graceful fallback.
-
-        Args:
-            image: PIL Image to enhance
-            prompt: Original prompt used for generation
-            negative_prompt: Original negative prompt
-            detection_model: Detection model to use ('face', 'person', 'hand', 'mediapipe_face')
-            confidence_threshold: Detection confidence threshold (0.0-1.0)
-            mask_dilation: Mask dilation amount
-            mask_blur: Mask blur amount
-            mask_padding: Padding around detected areas
-            inpaint_strength: Inpainting strength (0.0-1.0)
-            inpaint_steps: Number of inpainting steps
-            inpaint_cfg: CFG scale for inpainting
-            face_prompt: Specific prompt for face enhancement
-            face_negative_prompt: Specific negative prompt for faces
-
-        Returns:
-            Tuple of (enhanced_image, enhancement_metadata)
-        """
-        if not self.enable_adetailer or not self.adetailer_processor:
-            logger.info("⚠️  ADetailer not available - returning original image")
-            return image, {"method": "fallback", "reason": "adetailer_disabled"}
-
-        start_time = time.time()
-
-        try:
-            logger.info(f"🎯 Enhancing image with ADetailer (model: {detection_model})")
-
-            # Initialize ADetailer with current pipeline if not already done
-            if not self.adetailer_processor.is_initialized:
-                init_result = self.adetailer_processor.initialize_with_pipeline(self)
-                if init_result["status"] != "initialized":
-                    logger.warning(f"Failed to initialize ADetailer: {init_result}")
-                    return image, {"method": "fallback", "reason": "adetailer_init_failed"}
-
-            enhanced_image, metadata = await self.adetailer_processor.process_image(
-                image,
-                prompt,
-                negative_prompt=negative_prompt,
-                detection_model=detection_model,
-                confidence_threshold=confidence_threshold,
-                mask_dilation=mask_dilation,
-                mask_blur=mask_blur,
-                mask_padding=mask_padding,
-                inpaint_strength=inpaint_strength,
-                inpaint_steps=inpaint_steps,
-                inpaint_cfg=inpaint_cfg,
-                face_prompt=face_prompt,
-                face_negative_prompt=face_negative_prompt
-            )
-
-            processing_time = time.time() - start_time
-            self.stats["adetailer_time"] = processing_time
-
-            if metadata.get("status") == "completed":
-                logger.info(f"✅ ADetailer enhancement completed in {processing_time:.3f}s")
-                logger.info(f"   🎯 Faces detected: {metadata.get('faces_detected', 0)}")
-                logger.info(f"   ✨ Faces enhanced: {metadata.get('faces_enhanced', 0)}")
-            else:
-                logger.warning(f"⚠️  ADetailer failed: {metadata.get('error', 'unknown')} - using original image")
-
-            return enhanced_image, {
-                **metadata,
-                "processing_time": processing_time,
-                "enhancement_applied": metadata.get("status") == "completed" and metadata.get("faces_enhanced", 0) > 0
-            }
-
-        except Exception as e:
-            logger.error(f"❌ ADetailer enhancement failed: {e}")
-            processing_time = time.time() - start_time
-            return image, {
-                "method": "fallback",
-                "reason": f"exception: {str(e)}",
-                "processing_time": processing_time,
-                "enhancement_applied": False
-            }
 
     async def generate_image(
         self,
@@ -753,17 +649,6 @@ class ProductionDiffusionPipeline:
         waifu2x_scale: float = 2.0,
         waifu2x_style: str = "art",
         waifu2x_tta: bool = False,
-        enable_adetailer: bool = True,
-        adetailer_detection_model: str = "face",
-        adetailer_confidence: float = 0.3,
-        adetailer_mask_dilation: int = 4,
-        adetailer_mask_blur: int = 4,
-        adetailer_mask_padding: int = 32,
-        adetailer_inpaint_strength: float = 0.4,
-        adetailer_inpaint_steps: int = 20,
-        adetailer_inpaint_cfg: float = 7.0,
-        adetailer_face_prompt: Optional[str] = None,
-        adetailer_face_negative_prompt: Optional[str] = None
     ) -> Dict[str, Any]:
         """Generate image using the loaded pipeline."""
 
@@ -786,7 +671,7 @@ class ProductionDiffusionPipeline:
             
             # Apply V-pred model defaults if no prompts provided
             if self.current_architecture == "vpred":
-                model_info = self.available_models.get(self.current_model_path.stem, {})
+                model_info = self.available_models.get(self.current_model_path.stem if self.current_model_path else "", {})
                 default_prompts = model_info.get("default_prompts", {})
                 
                 if not prompt.strip():
@@ -811,6 +696,8 @@ class ProductionDiffusionPipeline:
                     logger.info("🎯 Using V-pred recommended scheduler: Euler a")
 
             # Set scheduler
+            if not self.pipe:
+                raise ValueError("Pipeline not loaded")
             original_scheduler = self.pipe.scheduler
             self.pipe.scheduler = self.get_scheduler(scheduler)
 
@@ -821,7 +708,7 @@ class ProductionDiffusionPipeline:
                 logger.info(f"🎲 Using seed: {seed}")
             else:
                 # Generate random seed
-                seed = torch.randint(0, 2**32, (1,)).item()
+                seed = int(torch.randint(0, 2**32, (1,)).item())
                 generator = torch.Generator(device=self.torch_device).manual_seed(seed)
                 logger.info(f"🎲 Generated random seed: {seed}")
 
@@ -840,10 +727,13 @@ class ProductionDiffusionPipeline:
                 original_lora_scale = 1.5  # Our default scale
 
                 # Update LoRA scale temporarily
-                self.pipe.set_adapters(["add-detail-xl"], adapter_weights=[lora_scale])
+                if self.pipe:
+                    self.pipe.set_adapters(["add-detail-xl"], adapter_weights=[lora_scale])
 
             # Generate image
             logger.info("🚀 Running inference...")
+            if not self.pipe:
+                raise ValueError("Pipeline not loaded")
             with torch.inference_mode():
                 result = self.pipe(
                     prompt=prompt,
@@ -857,13 +747,26 @@ class ProductionDiffusionPipeline:
                     output_type="pil"
                 )
 
-            image = result.images[0]
+            # Extract image from result
+            try:
+                if hasattr(result, 'images') and result.images:  # type: ignore
+                    image = result.images[0]  # type: ignore
+                elif isinstance(result, (list, tuple)) and len(result) > 0:
+                    image = result[0]
+                else:
+                    raise ValueError("Unexpected result format from pipeline")
+            except (AttributeError, IndexError, TypeError) as e:
+                raise ValueError(f"Failed to extract image from pipeline result: {e}")
+            
+            # Ensure image is a PIL Image
+            if not isinstance(image, Image.Image):
+                raise ValueError(f"Expected PIL Image, got {type(image)}")
 
             # Restore original scheduler
             self.pipe.scheduler = original_scheduler
 
             # Restore original LoRA scale if it was temporarily changed
-            if original_lora_scale is not None and self.current_architecture == "sdxl" and self.lora_loaded:
+            if original_lora_scale is not None and self.current_architecture == "sdxl" and self.lora_loaded and self.pipe:
                 self.pipe.set_adapters(["add-detail-xl"], adapter_weights=[original_lora_scale])
                 logger.info(f"🎯 Restored LoRA scale to {original_lora_scale}")
 
@@ -879,34 +782,8 @@ class ProductionDiffusionPipeline:
             logger.info(f"⏱️  Inference time: {inference_time:.3f}s")
             logger.info(f"💾 Memory usage: {final_memory:.2f}MB")
 
-            # Apply ADetailer enhancement first (before waifu2x for better face quality)
-            adetailer_metadata = None
-            if enable_adetailer and self.enable_adetailer:
-                logger.info("🎯 Applying ADetailer face enhancement...")
-                enhanced_image, adetailer_metadata = await self.enhance_image_with_adetailer(
-                    image,
-                    prompt,
-                    negative_prompt=negative_prompt,
-                    detection_model=adetailer_detection_model,
-                    confidence_threshold=adetailer_confidence,
-                    mask_dilation=adetailer_mask_dilation,
-                    mask_blur=adetailer_mask_blur,
-                    mask_padding=adetailer_mask_padding,
-                    inpaint_strength=adetailer_inpaint_strength,
-                    inpaint_steps=adetailer_inpaint_steps,
-                    inpaint_cfg=adetailer_inpaint_cfg,
-                    face_prompt=adetailer_face_prompt,
-                    face_negative_prompt=adetailer_face_negative_prompt
-                )
 
-                # Use enhanced image if enhancement was successful
-                if adetailer_metadata and adetailer_metadata.get("enhancement_applied", False):
-                    image = enhanced_image
-                    logger.info("✅ ADetailer enhancement applied successfully")
-                else:
-                    logger.info("⚠️  ADetailer enhancement failed or no faces detected - using original image")
-
-            # Apply waifu2x enhancement if enabled (after ADetailer for overall quality)
+            # Apply waifu2x enhancement if enabled
             waifu2x_metadata = None
             if enable_waifu2x and self.enable_waifu2x:
                 logger.info("✨ Applying waifu2x enhancement...")
@@ -928,11 +805,9 @@ class ProductionDiffusionPipeline:
 
             # Final performance stats
             self.stats["total_time"] = self.stats["model_loading_time"] + \
-                self.stats["inference_time"] + self.stats["waifu2x_time"] + self.stats["adetailer_time"]
+                self.stats["inference_time"] + self.stats["waifu2x_time"]
 
             logger.info(f"📊 Total time: {self.stats['total_time']:.3f}s")
-            if self.stats["adetailer_time"] > 0:
-                logger.info(f"🎯 ADetailer time: {self.stats['adetailer_time']:.3f}s")
             if self.stats["waifu2x_time"] > 0:
                 logger.info(f"✨ Waifu2x time: {self.stats['waifu2x_time']:.3f}s")
 
@@ -940,14 +815,12 @@ class ProductionDiffusionPipeline:
                 "image": image,
                 "inference_time": inference_time,
                 "waifu2x_time": self.stats["waifu2x_time"],
-                "adetailer_time": self.stats["adetailer_time"],
                 "total_time": self.stats["total_time"],
                 "memory_usage_mb": self.stats["memory_usage_mb"],
                 "peak_memory_mb": self.stats["peak_memory_mb"],
                 "seed_used": seed,
                 "actual_dimensions": {"width": width, "height": height},
                 "waifu2x_enhancement": waifu2x_metadata,
-                "adetailer_enhancement": adetailer_metadata,
                 "parameters": {
                     "prompt": prompt,
                     "negative_prompt": negative_prompt,
@@ -964,17 +837,6 @@ class ProductionDiffusionPipeline:
                     "waifu2x_scale": waifu2x_scale,
                     "waifu2x_style": waifu2x_style,
                     "waifu2x_tta": waifu2x_tta,
-                    "enable_adetailer": enable_adetailer,
-                    "adetailer_detection_model": adetailer_detection_model,
-                    "adetailer_confidence": adetailer_confidence,
-                    "adetailer_mask_dilation": adetailer_mask_dilation,
-                    "adetailer_mask_blur": adetailer_mask_blur,
-                    "adetailer_mask_padding": adetailer_mask_padding,
-                    "adetailer_inpaint_strength": adetailer_inpaint_strength,
-                    "adetailer_inpaint_steps": adetailer_inpaint_steps,
-                    "adetailer_inpaint_cfg": adetailer_inpaint_cfg,
-                    "adetailer_face_prompt": adetailer_face_prompt,
-                    "adetailer_face_negative_prompt": adetailer_face_negative_prompt
                 }
             }
 
@@ -1000,8 +862,6 @@ class ProductionDiffusionPipeline:
         if self.waifu2x_processor:
             self.waifu2x_processor.cleanup()
 
-        if self.adetailer_processor:
-            self.adetailer_processor.cleanup()
 
         if self.device == "cuda":
             torch.cuda.empty_cache()
@@ -1165,34 +1025,6 @@ async def main():
     parser.add_argument('--waifu2x-style', default='art', choices=['art', 'photo', 'face'], help='Waifu2x style')
     parser.add_argument('--waifu2x-tta', action='store_true', help='Enable waifu2x TTA (Test Time Augmentation)')
 
-    # ADetailer enhancement options
-    parser.add_argument(
-        '--enable-adetailer',
-        action='store_true',
-        default=True,
-        help='Enable ADetailer face enhancement')
-    parser.add_argument('--disable-adetailer', action='store_true', help='Disable ADetailer face enhancement')
-    parser.add_argument(
-        '--adetailer-model',
-        default='face',
-        choices=[
-            'face',
-            'person',
-            'hand',
-            'mediapipe_face'],
-        help='ADetailer detection model')
-    parser.add_argument('--adetailer-confidence', type=float, default=0.3,
-                        help='ADetailer detection confidence threshold (0.0-1.0)')
-    parser.add_argument('--adetailer-mask-dilation', type=int, default=4, help='ADetailer mask dilation amount')
-    parser.add_argument('--adetailer-mask-blur', type=int, default=4, help='ADetailer mask blur amount')
-    parser.add_argument('--adetailer-mask-padding', type=int, default=32,
-                        help='ADetailer mask padding around detected areas')
-    parser.add_argument('--adetailer-strength', type=float, default=0.4, help='ADetailer inpainting strength (0.0-1.0)')
-    parser.add_argument('--adetailer-steps', type=int, default=20, help='ADetailer inpainting steps')
-    parser.add_argument('--adetailer-cfg', type=float, default=7.0, help='ADetailer inpainting CFG scale')
-    parser.add_argument('--adetailer-face-prompt',
-                        help='Specific prompt for face enhancement (if not provided, uses main prompt)')
-    parser.add_argument('--adetailer-face-negative-prompt', help='Specific negative prompt for face enhancement')
 
     args = parser.parse_args()
 
@@ -1252,15 +1084,12 @@ async def main():
         # Handle waifu2x options
         enable_waifu2x = args.enable_waifu2x and not args.disable_waifu2x
 
-        # Handle adetailer options
-        enable_adetailer = args.enable_adetailer and not args.disable_adetailer
 
         # Initialize pipeline
         pipeline = ProductionDiffusionPipeline(
-            str(model_path) if model_path else None,
-            args.device,
-            enable_waifu2x=enable_waifu2x,
-            enable_adetailer=enable_adetailer
+            model_path=str(model_path) if model_path else None,
+            device=args.device,
+            enable_waifu2x=enable_waifu2x
         )
 
         # Load model
@@ -1285,17 +1114,6 @@ async def main():
             waifu2x_scale=args.waifu2x_scale,
             waifu2x_style=args.waifu2x_style,
             waifu2x_tta=args.waifu2x_tta,
-            enable_adetailer=enable_adetailer,
-            adetailer_detection_model=args.adetailer_model,
-            adetailer_confidence=args.adetailer_confidence,
-            adetailer_mask_dilation=args.adetailer_mask_dilation,
-            adetailer_mask_blur=args.adetailer_mask_blur,
-            adetailer_mask_padding=args.adetailer_mask_padding,
-            adetailer_inpaint_strength=args.adetailer_strength,
-            adetailer_inpaint_steps=args.adetailer_steps,
-            adetailer_inpaint_cfg=args.adetailer_cfg,
-            adetailer_face_prompt=args.adetailer_face_prompt,
-            adetailer_face_negative_prompt=args.adetailer_face_negative_prompt
         )
 
         # Save image
@@ -1320,7 +1138,6 @@ async def main():
                 "loading_time": load_result.get("loading_time", 0),
                 "inference_time": result["inference_time"],
                 "waifu2x_time": result.get("waifu2x_time", 0),
-                "adetailer_time": result.get("adetailer_time", 0),
                 "total_time": result["total_time"],
                 "memory_usage_mb": result["memory_usage_mb"],
                 "peak_memory_mb": result["peak_memory_mb"],
@@ -1334,7 +1151,6 @@ async def main():
                 "lora_info": load_result.get("lora_info", None)
             },
             "waifu2x_info": result.get("waifu2x_enhancement", None),
-            "adetailer_info": result.get("adetailer_enhancement", None),
             "actual_dimensions": result["actual_dimensions"]
         }
 
@@ -1343,22 +1159,10 @@ async def main():
         logger.info(f"   ⏱️  Total time: {final_result['stats']['total_time']:.3f}s")
         logger.info(f"   📊 Memory usage: {final_result['stats']['memory_usage_mb']:.2f}MB")
         logger.info(f"   🎯 Peak memory: {final_result['stats']['peak_memory_mb']:.2f}MB")
-        if final_result['stats']['adetailer_time'] > 0:
-            logger.info(f"   🎯 ADetailer time: {final_result['stats']['adetailer_time']:.3f}s")
         if final_result['stats']['waifu2x_time'] > 0:
             logger.info(f"   ✨ Waifu2x time: {final_result['stats']['waifu2x_time']:.3f}s")
         logger.info(f"   🌟 Quality score: {final_result['stats']['quality_score']}")
 
-        # Log ADetailer enhancement info
-        if final_result.get('adetailer_info'):
-            adetailer_info = final_result['adetailer_info']
-            if adetailer_info.get('enhancement_applied', False):
-                faces_detected = adetailer_info.get('faces_detected', 0)
-                faces_enhanced = adetailer_info.get('faces_enhanced', 0)
-                logger.info(
-                    f"🎯 ADetailer enhancement applied: {faces_detected} faces detected, {faces_enhanced} enhanced")
-            else:
-                logger.info(f"⚠️  ADetailer enhancement failed: {adetailer_info.get('reason', 'unknown')}")
 
         # Log waifu2x enhancement info
         if final_result.get('waifu2x_info'):
