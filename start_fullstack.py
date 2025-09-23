@@ -118,7 +118,7 @@ class FullStackManager:
                     except Exception as e:
                         print(f"❌ Failed to terminate process {proc['pid']}: {e}")
             else:
-                print(f"❌ Port {self.backend_port} is already in use. Use --force to kill existing processes.")
+                print(f"❌ Port {self.backend_port} is already in use. Use --no-force to disable automatic termination.")
                 return False
         
         # Check frontend port
@@ -136,7 +136,7 @@ class FullStackManager:
                     except Exception as e:
                         print(f"❌ Failed to terminate process {proc['pid']}: {e}")
             else:
-                print(f"❌ Port {self.frontend_port} is already in use. Use --force to kill existing processes.")
+                print(f"❌ Port {self.frontend_port} is already in use. Use --no-force to disable automatic termination.")
                 return False
         
         if not backend_processes and not frontend_processes:
@@ -256,7 +256,7 @@ class FullStackManager:
                 self.frontend_process.kill()
                 print("⚠️  Frontend force stopped")
 
-    def run(self, force=False):
+    def run(self, force=True):
         """Run the full-stack application."""
         print("🎯 DreamFast Full-Stack Startup")
         print("=" * 50)
@@ -268,8 +268,8 @@ class FullStackManager:
         # Check for existing processes and handle collisions
         if not self.kill_existing_processes(force=force):
             if not force:
-                print("\n💡 To automatically kill existing processes, run:")
-                print("   python start_fullstack.py --force")
+                print("\n💡 To enable automatic termination of existing processes, run:")
+                print("   python start_fullstack.py")
                 sys.exit(1)
         
         # Wait a moment for processes to fully terminate
@@ -321,12 +321,15 @@ def main():
     import argparse
     
     parser = argparse.ArgumentParser(description='Start DreamFast full-stack application')
-    parser.add_argument('--force', action='store_true', 
-                       help='Force kill existing processes on required ports')
+    parser.add_argument('--no-force', action='store_true', 
+                       help='Disable automatic termination of existing processes (default: force kill)')
     args = parser.parse_args()
     
+    # Force is enabled by default, disable only if --no-force is specified
+    force = not args.no_force
+    
     manager = FullStackManager()
-    manager.run(force=args.force)
+    manager.run(force=force)
 
 if __name__ == "__main__":
     main()
