@@ -9,13 +9,13 @@ typing_extensions>=4.9.0
 
 # Core ML/AI frameworks
 torch>=2.0.0
-torchvision>=0.15.1
-torchaudio>=2.0.1
+torchvision>=0.15.0
+torchaudio>=2.0.0
 numpy>=1.26.0
 scipy>=1.13.0
 
 # Diffusion model libraries
-diffusers>=0.24.0
+diffusers>=0.35.0
 transformers>=4.35.0
 safetensors>=0.4.3
 accelerate>=0.24.0
@@ -86,6 +86,12 @@ cryptography>=3.4.0  # For checksums
 
 # RunPod Serverless SDK
 runpod>=1.7.0
+
+# FastAPI and web server dependencies
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+pydantic>=2.5.0
 
 # Development dependencies (optional)
 pytest>=7.0.0
