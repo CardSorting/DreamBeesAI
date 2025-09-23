@@ -13,6 +13,8 @@ import os
 import time
 import signal
 import threading
+import socket
+import psutil
 from pathlib import Path
 
 class FullStackManager:
@@ -20,6 +22,8 @@ class FullStackManager:
         self.backend_process = None
         self.frontend_process = None
         self.running = False
+        self.backend_port = 8000
+        self.frontend_port = 3000
 
     def check_prerequisites(self):
         """Check if all prerequisites are met."""
@@ -64,6 +68,79 @@ class FullStackManager:
         if not Path('fastapi_backend.py').exists():
             print("❌ FastAPI backend not found")
             return False
+        
+        return True
+
+    def is_port_in_use(self, port):
+        """Check if a port is already in use."""
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            try:
+                s.bind(('localhost', port))
+                return False
+            except OSError:
+                return True
+
+    def find_processes_on_port(self, port):
+        """Find processes using a specific port."""
+        processes = []
+        try:
+            for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
+                try:
+                    for conn in proc.connections():
+                        if conn.laddr.port == port:
+                            processes.append({
+                                'pid': proc.info['pid'],
+                                'name': proc.info['name'],
+                                'cmdline': ' '.join(proc.info['cmdline']) if proc.info['cmdline'] else ''
+                            })
+                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                    pass
+        except Exception as e:
+            print(f"⚠️  Error scanning processes: {e}")
+        return processes
+
+    def kill_existing_processes(self, force=False):
+        """Kill existing processes on required ports."""
+        print("🔍 Checking for existing processes...")
+        
+        # Check backend port
+        backend_processes = self.find_processes_on_port(self.backend_port)
+        if backend_processes:
+            print(f"⚠️  Found existing process(es) on port {self.backend_port}:")
+            for proc in backend_processes:
+                print(f"   - PID {proc['pid']}: {proc['name']} - {proc['cmdline'][:100]}...")
+            
+            if force:
+                for proc in backend_processes:
+                    try:
+                        psutil.Process(proc['pid']).terminate()
+                        print(f"✅ Terminated process {proc['pid']}")
+                    except Exception as e:
+                        print(f"❌ Failed to terminate process {proc['pid']}: {e}")
+            else:
+                print(f"❌ Port {self.backend_port} is already in use. Use --force to kill existing processes.")
+                return False
+        
+        # Check frontend port
+        frontend_processes = self.find_processes_on_port(self.frontend_port)
+        if frontend_processes:
+            print(f"⚠️  Found existing process(es) on port {self.frontend_port}:")
+            for proc in frontend_processes:
+                print(f"   - PID {proc['pid']}: {proc['name']} - {proc['cmdline'][:100]}...")
+            
+            if force:
+                for proc in frontend_processes:
+                    try:
+                        psutil.Process(proc['pid']).terminate()
+                        print(f"✅ Terminated process {proc['pid']}")
+                    except Exception as e:
+                        print(f"❌ Failed to terminate process {proc['pid']}: {e}")
+            else:
+                print(f"❌ Port {self.frontend_port} is already in use. Use --force to kill existing processes.")
+                return False
+        
+        if not backend_processes and not frontend_processes:
+            print("✅ No existing processes found on required ports")
         
         return True
 
@@ -179,7 +256,7 @@ class FullStackManager:
                 self.frontend_process.kill()
                 print("⚠️  Frontend force stopped")
 
-    def run(self):
+    def run(self, force=False):
         """Run the full-stack application."""
         print("🎯 DreamFast Full-Stack Startup")
         print("=" * 50)
@@ -187,6 +264,17 @@ class FullStackManager:
         # Check prerequisites
         if not self.check_prerequisites():
             sys.exit(1)
+        
+        # Check for existing processes and handle collisions
+        if not self.kill_existing_processes(force=force):
+            if not force:
+                print("\n💡 To automatically kill existing processes, run:")
+                print("   python start_fullstack.py --force")
+                sys.exit(1)
+        
+        # Wait a moment for processes to fully terminate
+        if force:
+            time.sleep(2)
         
         # Install frontend dependencies
         if not self.install_frontend_dependencies():
@@ -230,8 +318,15 @@ class FullStackManager:
             self.stop_all()
 
 def main():
+    import argparse
+    
+    parser = argparse.ArgumentParser(description='Start DreamFast full-stack application')
+    parser.add_argument('--force', action='store_true', 
+                       help='Force kill existing processes on required ports')
+    args = parser.parse_args()
+    
     manager = FullStackManager()
-    manager.run()
+    manager.run(force=args.force)
 
 if __name__ == "__main__":
     main()
