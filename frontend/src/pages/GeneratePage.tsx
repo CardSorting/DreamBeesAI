@@ -44,7 +44,6 @@ export default function GeneratePage() {
   const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
   const [queueStats, setQueueStats] = useState<{active_tasks: number, pending_tasks: number, total_queued: number} | null>(null)
   const [submittedTasks, setSubmittedTasks] = useState<string[]>([])
-  const [showSubmissionFeedback, setShowSubmissionFeedback] = useState(false)
 
 
   // Helper function to format time remaining
@@ -80,9 +79,7 @@ export default function GeneratePage() {
         setStartTime(Date.now())
       }
       
-      // Show brief submission feedback
-      setShowSubmissionFeedback(true)
-      setTimeout(() => setShowSubmissionFeedback(false), 2000) // Hide after 2 seconds
+      // No feedback message to avoid covering the button
       
       // Submit task asynchronously (non-blocking)
       const taskResponse = await DreamFastAPI.submitGenerationTask({
@@ -488,7 +485,6 @@ export default function GeneratePage() {
     setStartTime(null)
     setCurrentTaskId(null)
     setSubmittedTasks([])
-    setShowSubmissionFeedback(false)
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -798,32 +794,11 @@ export default function GeneratePage() {
                 <button
                   onClick={handleGenerate}
                   disabled={!formData.prompt.trim()}
-                  className={`w-full text-lg py-3 ${
-                    isGenerating 
-                      ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white' 
-                      : 'btn-primary'
-                  }`}
+                  className="w-full text-lg py-3 btn-primary"
                 >
-                  {isGenerating ? (
-                    <>
-                      <Palette className="h-5 w-5 mr-2 animate-pulse" />
-                      {submittedTasks.length > 1 ? 'Add to Queue' : 'Task Submitted'}
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-5 w-5 mr-2" />
-                      Generate Image
-                    </>
-                  )}
+                  <Sparkles className="h-5 w-5 mr-2" />
+                  Generate Image
                 </button>
-                {isGenerating && showSubmissionFeedback && (
-                  <div className="text-center text-sm text-gray-600 mt-2 animate-pulse">
-                    {submittedTasks.length > 1 
-                      ? 'Your task has been queued! You can submit more tasks while waiting.' 
-                      : 'Task submitted successfully! Processing in background...'
-                    }
-                  </div>
-                )}
               </div>
             </div>
 
