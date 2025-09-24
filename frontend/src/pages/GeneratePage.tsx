@@ -67,7 +67,6 @@ export default function GeneratePage() {
       if (!wasGenerating) {
         setIsGenerating(true)
         setError(null)
-        setResult(null)
         
         // Reset progress states and start timer
         setProgress(0)
@@ -152,7 +151,9 @@ export default function GeneratePage() {
         if (status.state === 'SUCCESS' && status.result) {
           const result = status.result
           
-          // Set the result
+          // Clear previous result and set the new result
+          setResult(null)
+          setSavedImageUrl(null)
           setResult({
             image_data: result.image_data,
             metadata: result.metadata
@@ -184,6 +185,12 @@ export default function GeneratePage() {
           setElapsedTime(0)
           setStartTime(null)
           
+          // Clear completed task from submitted tasks list
+          setSubmittedTasks(prev => prev.filter(id => id !== taskId))
+          
+          // Update queue stats
+          updateQueueStats()
+          
           return // Exit polling
         }
         
@@ -193,6 +200,13 @@ export default function GeneratePage() {
           setError(errorMsg)
           toast.error(errorMsg)
           setIsGenerating(false)
+          
+          // Clear failed task from submitted tasks list
+          setSubmittedTasks(prev => prev.filter(id => id !== taskId))
+          
+          // Update queue stats
+          updateQueueStats()
+          
           return // Exit polling
         }
         
@@ -201,6 +215,13 @@ export default function GeneratePage() {
           setError('Generation timeout - task took too long')
           toast.error('Generation timeout')
           setIsGenerating(false)
+          
+          // Clear timed out task from submitted tasks list
+          setSubmittedTasks(prev => prev.filter(id => id !== taskId))
+          
+          // Update queue stats
+          updateQueueStats()
+          
           return // Exit polling
         }
         
@@ -521,10 +542,19 @@ export default function GeneratePage() {
     }
   }, [progressInterval])
 
-  // Load initial queue stats
+  // Load initial queue stats and update periodically
   useEffect(() => {
     updateQueueStats()
-  }, [])
+    
+    // Update queue stats every 5 seconds when there are submitted tasks
+    const interval = setInterval(() => {
+      if (submittedTasks.length > 0) {
+        updateQueueStats()
+      }
+    }, 5000)
+    
+    return () => clearInterval(interval)
+  }, [submittedTasks.length])
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
