@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""
+Start DreamFast with Native Task Queue
+=====================================
+
+Simple startup script for DreamFast using the native task queue system.
+This replaces the Huey-based startup scripts.
+"""
+
+import asyncio
+import logging
+import signal
+import sys
+import time
+from pathlib import Path
+
+# Add the current directory to Python path
+sys.path.insert(0, str(Path(__file__).parent))
+
+from fastapi_backend import app
+from native_task_queue import start_task_queue, stop_task_queue
+import uvicorn
+
+# Set up logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+def signal_handler(signum, frame):
+    """Handle shutdown signals."""
+    logger.info(f"🛑 Received signal {signum}, shutting down...")
+    stop_task_queue()
+    sys.exit(0)
+
+def main():
+    """Main entry point."""
+    logger.info("🚀 Starting DreamFast with Native Task Queue")
+    
+    # Set up signal handlers
+    signal.signal(signal.SIGINT, signal_handler)
+    signal.signal(signal.SIGTERM, signal_handler)
+    
+    try:
+        # Start the task queue
+        start_task_queue()
+        logger.info("✅ Native task queue started")
+        
+        # Start the FastAPI server
+        logger.info("🌐 Starting FastAPI server on http://0.0.0.0:8000")
+        logger.info("📚 API documentation available at http://0.0.0.0:8000/docs")
+        
+        uvicorn.run(
+            app,
+            host="0.0.0.0",
+            port=8000,
+            log_level="info",
+            access_log=True
+        )
+        
+    except KeyboardInterrupt:
+        logger.info("🛑 Shutdown requested by user")
+    except Exception as e:
+        logger.error(f"❌ Failed to start server: {e}")
+        sys.exit(1)
+    finally:
+        # Clean up
+        try:
+            stop_task_queue()
+            logger.info("✅ Native task queue stopped")
+        except Exception as e:
+            logger.error(f"❌ Error stopping task queue: {e}")
+
+if __name__ == "__main__":
+    main()

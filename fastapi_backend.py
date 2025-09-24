@@ -48,9 +48,12 @@ from production_pipeline import ProductionDiffusionPipeline, list_available_mode
 from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
-# Import Huey task system
-from huey_config import get_huey, start_consumer, stop_consumer, get_queue_stats, clear_queue
-from huey_tasks import (
+# Import native task queue system
+from native_task_queue import (
+    start_task_queue, 
+    stop_task_queue, 
+    get_queue_stats, 
+    clear_queue,
     submit_generation_task, 
     submit_model_switch_task, 
     submit_model_load_task, 
@@ -286,12 +289,9 @@ class ModelUploadResponse(BaseModel):
 # Global variables for tracking
 startup_time = time.time()
 
-# Huey instance
-huey = get_huey()
-
 def get_task_status(task_id: str) -> Dict[str, Any]:
     """
-    Get task status from Huey and in-memory storage.
+    Get task status from native queue and in-memory storage.
     
     Args:
         task_id: Task identifier
@@ -309,19 +309,8 @@ def get_task_status(task_id: str) -> Dict[str, Any]:
                 "error": "Task not found"
             }
         
-        # Get Huey task result if available
-        huey_result = None
-        try:
-            # Check if task is in Huey results
-            huey_task = huey.get(task_id)
-            if huey_task is not None:
-                huey_result = huey_task
-        except Exception:
-            # Task might not be in results yet
-            pass
-        
-        # Determine state based on task record and Huey result
-        if task_record.status == 'success' and huey_result is not None:
+        # Determine state based on task record
+        if task_record.status == 'success':
             return {
                 "state": "SUCCESS",
                 "result": task_record.result_data,
@@ -536,9 +525,9 @@ async def get_model_info(model_name: str):
 
 @app.post("/models/switch", response_model=Dict[str, Any])
 async def switch_model(request: ModelSwitchRequest, session_id: str = Depends(get_current_session)):
-    """Switch to a different model using Huey background task."""
+    """Switch to a different model using native background task."""
     try:
-        # Submit model switch task to Huey
+        # Submit model switch task to native queue
         task_id = submit_model_switch_task(request.model_name, session_id)
         logger.info(f"Model switch task submitted: {task_id} for model: {request.model_name}")
         
@@ -557,9 +546,9 @@ async def load_model(
     model_name: Optional[str] = None,
     session_id: str = Depends(get_current_session)
 ):
-    """Load a model using Huey background task."""
+    """Load a model using native background task."""
     try:
-        # Submit model load task to Huey
+        # Submit model load task to native queue
         task_id = submit_model_load_task(model_name, session_id)
         logger.info(f"Model load task submitted: {task_id} for model: {model_name or 'default'}")
         
@@ -732,7 +721,7 @@ async def create_image_generation(
             "return_metadata": True
         }
         
-        # Submit task to task executor with OpenAI format
+        # Submit task to native queue with OpenAI format
         task_id = submit_generation_task(generation_params, session_id)
         
         # Wait for completion (for OpenAI compatibility, we'll wait synchronously)
@@ -868,7 +857,7 @@ async def create_image_generation_stream(
                 "return_metadata": True
             }
             
-            # Submit task to task executor with OpenAI format
+            # Submit task to native queue with OpenAI format
             task_id = submit_generation_task(generation_params, session_id)
             
             # Wait for completion with progress updates
@@ -1478,9 +1467,9 @@ async def delete_image(filename: str, session_id: str = Depends(get_current_sess
 
 @app.post("/cleanup")
 async def cleanup_resources(session_id: str = Depends(get_current_session)):
-    """Clean up pipeline resources using Huey background task."""
+    """Clean up pipeline resources using native background task."""
     try:
-        # Submit cleanup task to Huey
+        # Submit cleanup task to native queue
         task_id = submit_cleanup_task(session_id)
         logger.info(f"Cleanup task submitted: {task_id}")
         
@@ -1513,22 +1502,14 @@ async def get_task_status_endpoint(task_id: str):
 def get_queue_stats_endpoint():
     """Get queue statistics."""
     try:
-        # Get Huey queue stats
-        huey_stats = get_queue_stats()
-        
-        # Get in-memory storage stats
-        memory_stats = task_storage.get_queue_stats()
+        # Get native queue stats
+        queue_stats = get_queue_stats()
         
         return {
             "success": True,
-            "huey_queue": huey_stats,
-            "memory_storage": memory_stats,
-            "combined": {
-                "total_pending": huey_stats.get('pending', 0) + memory_stats.get('pending', 0),
-                "total_success": memory_stats.get('success', 0),
-                "total_failure": memory_stats.get('failure', 0),
-                "total_tasks": memory_stats.get('total', 0)
-            }
+            "native_queue": queue_stats.get('native_queue', {}),
+            "memory_storage": queue_stats.get('memory_storage', {}),
+            "combined": queue_stats.get('combined', {})
         }
     except Exception as e:
         logger.error(f"Failed to get queue stats: {e}")
@@ -1538,12 +1519,8 @@ def get_queue_stats_endpoint():
 async def clear_queue_endpoint():
     """Clear all tasks from the queue."""
     try:
-        # Clear Huey queue
-        clear_queue()
-        
-        # Clear in-memory storage
-        from inmemory_task_storage import clear_all_tasks
-        cleared_count = clear_all_tasks()
+        # Clear native queue and in-memory storage
+        cleared_count = clear_queue()
         
         logger.info(f"Cleared queue: {cleared_count} tasks removed")
         
@@ -1649,13 +1626,12 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"⚠️  Failed to cleanup sessions: {e}")
     
-    # Start Huey consumer
+    # Start native task queue
     try:
-        # Note: Huey consumer should be started in a separate process
-        # For now, we'll just initialize the Huey instance
-        logger.info("✅ Huey task queue initialized")
+        start_task_queue()
+        logger.info("✅ Native task queue initialized")
     except Exception as e:
-        logger.error(f"❌ Failed to initialize Huey: {e}")
+        logger.error(f"❌ Failed to initialize native task queue: {e}")
     
     # Start background cleanup task
     global cleanup_task
@@ -1675,12 +1651,12 @@ async def shutdown_event():
         pipeline_instance.cleanup()
         pipeline_instance = None
     
-    # Stop Huey consumer
+    # Stop native task queue
     try:
-        stop_consumer()
-        logger.info("✅ Huey consumer stopped")
+        stop_task_queue()
+        logger.info("✅ Native task queue stopped")
     except Exception as e:
-        logger.error(f"❌ Failed to stop Huey consumer: {e}")
+        logger.error(f"❌ Failed to stop native task queue: {e}")
     
     # Clean up database
     try:
