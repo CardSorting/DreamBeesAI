@@ -134,8 +134,13 @@ class SimpleTaskExecutor:
                 try:
                     from fastapi_backend import save_generation_to_session, ImageGenerationRequest
                     
+                    # Ensure model field is present for ImageGenerationRequest
+                    request_data_for_db = request_data.copy()
+                    if 'model_name' in request_data_for_db and 'model' not in request_data_for_db:
+                        request_data_for_db['model'] = request_data_for_db['model_name']
+                    
                     # Create request object from request_data
-                    request = ImageGenerationRequest(**request_data)
+                    request = ImageGenerationRequest(**request_data_for_db)
                     
                     # Save to database
                     loop.run_until_complete(save_generation_to_session(
