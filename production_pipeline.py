@@ -66,7 +66,7 @@ class ProductionDiffusionPipeline:
 
 
         # LoRA configuration
-        self.sdxl_lora_path = Path(__file__).parent / "model" / "NOOBAIXL" / "LoRA" / "add-detail-xl.safetensors"
+        self.sdxl_lora_path = Path(__file__).parent / "model" / "SDXL" / "LoRA" / "add-detail-xl.safetensors"
         self.lora_loaded = False
 
         # Performance tracking
@@ -139,7 +139,7 @@ class ProductionDiffusionPipeline:
         base_model_dir = Path(__file__).parent / "model"
 
         # SD1.5 models - prioritize GALFreak as fallback
-        sd15_dir = base_model_dir / "sd15"
+        sd15_dir = base_model_dir / "SD15"
         if sd15_dir.exists():
             # First, check for GALFreak.safetensors specifically
             galfreak_path = sd15_dir / "GALFreak.safetensors"
@@ -186,7 +186,7 @@ class ProductionDiffusionPipeline:
                 logger.info(f"📦 Found SD1.5 model: {model_name} ({model_file})")
 
         # SDXL models
-        sdxl_dir = base_model_dir / "NOOBAIXL"
+        sdxl_dir = base_model_dir / "SDXL"
         if sdxl_dir.exists():
             for model_file in sdxl_dir.glob("*.safetensors"):
                 model_name = model_file.stem
@@ -721,7 +721,7 @@ def list_available_models() -> Dict[str, Any]:
     models = {}
 
     # SD1.5 models
-    sd15_dir = base_model_dir / "sd15"
+    sd15_dir = base_model_dir / "SD15"
     if sd15_dir.exists():
         for model_file in sd15_dir.glob("*.safetensors"):
             model_name = model_file.stem
@@ -747,7 +747,7 @@ def list_available_models() -> Dict[str, Any]:
             }
 
     # SDXL models
-    sdxl_dir = base_model_dir / "NOOBAIXL"
+    sdxl_dir = base_model_dir / "SDXL"
     if sdxl_dir.exists():
         for model_file in sdxl_dir.glob("*.safetensors"):
             model_name = model_file.stem
