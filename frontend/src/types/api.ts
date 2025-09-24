@@ -17,12 +17,6 @@ export interface ImageGenerationRequest {
   scheduler: string
   model_name?: string
   lora_scale?: number
-  enable_waifu2x: boolean
-  waifu2x_method: string
-  waifu2x_noise_level: number
-  waifu2x_scale: number
-  waifu2x_style: string
-  waifu2x_tta: boolean
   return_image: boolean
   return_metadata: boolean
 }
@@ -216,12 +210,6 @@ export interface GenerationFormData {
   scheduler: string
   model_name: string
   lora_scale: string
-  enable_waifu2x: boolean
-  waifu2x_method: string
-  waifu2x_noise_level: number
-  waifu2x_scale: number
-  waifu2x_style: string
-  waifu2x_tta: boolean
 }
 
 export interface EnhancementFormData {

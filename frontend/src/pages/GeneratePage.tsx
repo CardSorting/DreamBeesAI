@@ -1,17 +1,12 @@
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Download, RefreshCw, Play, Square, Image as ImageIcon, Settings, Wand2 } from 'lucide-react'
+import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Tablet, Image as ImageIcon, Maximize, ChevronDown, ChevronUp } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
-import { GenerationFormData, GenerationState, ModelInfo, ImageGenerationResponse } from '../types/api'
-import GenerationForm from '../components/GenerationForm'
-import ImagePreview from '../components/ImagePreview'
-import GenerationProgress from '../components/GenerationProgress'
-import ModelSelector from '../components/ModelSelector'
+import { GenerationFormData, ModelInfo } from '../types/api'
 
 const defaultFormData: GenerationFormData = {
   prompt: '',
-  negative_prompt: '',
+  negative_prompt: 'blurry, low quality, distorted, ugly, bad anatomy, bad proportions, extra limbs, missing limbs, deformed, disfigured, poorly drawn, poorly rendered, amateur, worst quality, low resolution, pixelated, jpeg artifacts, watermark, signature, text, cropped, out of frame',
   width: 512,
   height: 512,
   num_inference_steps: 20,
@@ -20,26 +15,18 @@ const defaultFormData: GenerationFormData = {
   scheduler: 'DPM++ 2M',
   model_name: '',
   lora_scale: '1.5',
-  enable_waifu2x: true,
-  waifu2x_method: 'noise_scale',
-  waifu2x_noise_level: 1,
-  waifu2x_scale: 2.0,
-  waifu2x_style: 'art',
-  waifu2x_tta: false,
 }
 
 export default function GeneratePage() {
   const [formData, setFormData] = useState<GenerationFormData>(defaultFormData)
-  const [generationState, setGenerationState] = useState<GenerationState>({
-    isGenerating: false,
-    progress: 0,
-    currentStep: '',
-    error: null,
-    result: null,
-  })
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [currentStep, setCurrentStep] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [result, setResult] = useState<any>(null)
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([])
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null)
-  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [showNegativePrompt, setShowNegativePrompt] = useState(false)
 
   // Load available models
   useEffect(() => {
@@ -73,26 +60,6 @@ export default function GeneratePage() {
   const handleModelSelect = (model: ModelInfo) => {
     setSelectedModel(model)
     setFormData(prev => ({ ...prev, model_name: model.name }))
-    
-    // Update recommended settings based on model
-    if (model.architecture === 'sdxl') {
-      setFormData(prev => ({
-        ...prev,
-        width: 1024,
-        height: 1024,
-        num_inference_steps: 28,
-        guidance_scale: 4.0,
-      }))
-    } else if (model.architecture === 'vpred') {
-      setFormData(prev => ({
-        ...prev,
-        width: 512,
-        height: 512,
-        num_inference_steps: 30,
-        guidance_scale: 6.0,
-        scheduler: 'Euler a',
-      }))
-    }
   }
 
   // Generate image
@@ -102,115 +69,56 @@ export default function GeneratePage() {
       return
     }
 
-    setGenerationState({
-      isGenerating: true,
-      progress: 0,
-      currentStep: 'Starting generation...',
-      error: null,
-      result: null,
-    })
+    setIsGenerating(true)
+    setProgress(0)
+    setCurrentStep('Starting generation...')
+    setError(null)
+    setResult(null)
 
     try {
       const request = {
         ...formData,
         seed: formData.seed ? parseInt(formData.seed) : undefined,
         lora_scale: formData.lora_scale ? parseFloat(formData.lora_scale) : undefined,
-      }
-
-      const result = await DreamFastAPI.generateImage(request)
-      
-      setGenerationState({
-        isGenerating: false,
-        progress: 100,
-        currentStep: 'Generation complete!',
-        error: null,
-        result,
-      })
-
-      toast.success('Image generated successfully!')
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Generation failed'
-      setGenerationState({
-        isGenerating: false,
-        progress: 0,
-        currentStep: '',
-        error: errorMessage,
-        result: null,
-      })
-      toast.error(errorMessage)
-    }
-  }
-
-  // Stream generation
-  const handleStreamGenerate = async () => {
-    if (!formData.prompt.trim()) {
-      toast.error('Please enter a prompt')
-      return
-    }
-
-    setGenerationState({
-      isGenerating: true,
-      progress: 0,
-      currentStep: 'Initializing...',
-      error: null,
-      result: null,
-    })
-
-    try {
-      const request = {
-        ...formData,
-        seed: formData.seed ? parseInt(formData.seed) : undefined,
-        lora_scale: formData.lora_scale ? parseFloat(formData.lora_scale) : undefined,
+        return_image: true,
+        return_metadata: true,
       }
 
       await DreamFastAPI.generateImageStream(request, (progress) => {
-        setGenerationState(prev => ({
-          ...prev,
-          currentStep: progress.message || 'Processing...',
-          progress: progress.status === 'starting' ? 10 : 
-                   progress.status === 'inference_complete' ? 70 :
-                   progress.status === 'waifu2x_complete' ? 90 : 100,
-        }))
+        setCurrentStep(progress.message || 'Processing...')
+        setProgress(progress.status === 'starting' ? 10 : 
+                   progress.status === 'inference_complete' ? 90 : 100)
 
         if (progress.status === 'complete' && progress.success) {
-          setGenerationState(prev => ({
-            ...prev,
-            isGenerating: false,
-            progress: 100,
-            currentStep: 'Generation complete!',
-            result: progress,
-          }))
+          setIsGenerating(false)
+          setProgress(100)
+          setCurrentStep('Generation complete!')
+          setResult(progress)
           toast.success('Image generated successfully!')
         } else if (progress.status === 'error') {
-          setGenerationState(prev => ({
-            ...prev,
-            isGenerating: false,
-            progress: 0,
-            currentStep: '',
-            error: progress.error || 'Generation failed',
-          }))
+          setIsGenerating(false)
+          setProgress(0)
+          setCurrentStep('')
+          setError(progress.error || 'Generation failed')
           toast.error(progress.error || 'Generation failed')
         }
       })
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Streaming generation failed'
-      setGenerationState({
-        isGenerating: false,
-        progress: 0,
-        currentStep: '',
-        error: errorMessage,
-        result: null,
-      })
+      const errorMessage = error instanceof Error ? error.message : 'Generation failed'
+      setIsGenerating(false)
+      setProgress(0)
+      setCurrentStep('')
+      setError(errorMessage)
       toast.error(errorMessage)
     }
   }
 
   // Download image
   const handleDownload = () => {
-    if (generationState.result?.image_data) {
+    if (result?.image_data) {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
       const filename = `dreamfast-${timestamp}.png`
-      DreamFastAPI.downloadImage(generationState.result.image_data, filename)
+      DreamFastAPI.downloadImage(result.image_data, filename)
     }
   }
 
@@ -220,155 +128,309 @@ export default function GeneratePage() {
     setFormData(prev => ({ ...prev, seed: randomSeed }))
   }
 
+  // Reset for new generation
+  const handleNewGeneration = () => {
+    setResult(null)
+    setError(null)
+    setProgress(0)
+    setCurrentStep('')
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Generate Images</h1>
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="max-w-6xl mx-auto px-4">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Generate Images</h1>
           <p className="text-gray-600">Create stunning AI artwork with Stable Diffusion</p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className="btn-outline"
-          >
-            <Settings className="h-4 w-4 mr-2" />
-            {showAdvanced ? 'Hide' : 'Show'} Advanced
-          </button>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Generation Form */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Model Selection */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="text-lg font-semibold text-gray-900">Model Selection</h2>
-            </div>
-            <div className="card-body">
-              <ModelSelector
-                models={availableModels}
-                selectedModel={selectedModel}
-                onModelSelect={handleModelSelect}
-              />
-            </div>
-          </div>
-
-          {/* Generation Form */}
-          <div className="card">
-            <div className="card-header">
-              <h2 className="text-lg font-semibold text-gray-900">Generation Settings</h2>
-            </div>
-            <div className="card-body">
-              <GenerationForm
-                formData={formData}
-                onChange={handleFormChange}
-                selectedModel={selectedModel}
-                showAdvanced={showAdvanced}
-                onRandomSeed={handleRandomSeed}
-              />
-            </div>
-          </div>
-
-          {/* Generation Controls */}
-          <div className="card">
-            <div className="card-body">
-              <div className="flex flex-col sm:flex-row gap-4">
-                <button
-                  onClick={handleGenerate}
-                  disabled={generationState.isGenerating}
-                  className="btn-primary flex-1"
-                >
-                  {generationState.isGenerating ? (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                      Generating...
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-4 w-4 mr-2" />
-                      Generate
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={handleStreamGenerate}
-                  disabled={generationState.isGenerating}
-                  className="btn-outline flex-1"
-                >
-                  {generationState.isGenerating ? (
-                    <>
-                      <Square className="h-4 w-4 mr-2" />
-                      Stop
-                    </>
-                  ) : (
-                    <>
-                      <Wand2 className="h-4 w-4 mr-2" />
-                      Stream Generate
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Results Panel */}
-        <div className="space-y-6">
-          {/* Generation Progress */}
-          <AnimatePresence>
-            {generationState.isGenerating && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-              >
-                <GenerationProgress
-                  progress={generationState.progress}
-                  currentStep={generationState.currentStep}
-                  error={generationState.error}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Image Preview */}
-          {generationState.result && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="card"
-            >
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Left Column - Form */}
+          <div className="space-y-6">
+            {/* Model Selection */}
+            <div className="card">
               <div className="card-header">
-                <h2 className="text-lg font-semibold text-gray-900 flex items-center">
-                  <ImageIcon className="h-5 w-5 mr-2" />
-                  Generated Image
-                </h2>
+                <h2 className="text-lg font-semibold text-gray-900">Model</h2>
               </div>
               <div className="card-body">
-                <ImagePreview
-                  imageData={generationState.result.image_data}
-                  metadata={generationState.result.metadata}
-                  onDownload={handleDownload}
-                />
-              </div>
-            </motion.div>
-          )}
-
-          {/* Placeholder when no image */}
-          {!generationState.result && !generationState.isGenerating && (
-            <div className="card">
-              <div className="card-body text-center py-12">
-                <ImageIcon className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-medium text-gray-900 mb-2">No Image Generated</h3>
-                <p className="text-gray-600">
-                  Enter a prompt and click generate to create your first image
-                </p>
+                <select
+                  value={selectedModel?.name || ''}
+                  onChange={(e) => {
+                    const model = availableModels.find(m => m.name === e.target.value)
+                    if (model) handleModelSelect(model)
+                  }}
+                  className="input"
+                >
+                  <option value="">Select a model...</option>
+                  {availableModels.map((model) => (
+                    <option key={model.name} value={model.name}>
+                      {model.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-          )}
+
+            {/* Prompt */}
+            <div className="card">
+              <div className="card-header">
+                <h2 className="text-lg font-semibold text-gray-900">Prompt</h2>
+              </div>
+              <div className="card-body">
+                <textarea
+                  value={formData.prompt}
+                  onChange={(e) => handleFormChange('prompt', e.target.value)}
+                  placeholder="A beautiful landscape with mountains and a lake, digital art, highly detailed..."
+                  className="input min-h-[120px] resize-none"
+                  rows={4}
+                />
+              </div>
+            </div>
+
+            {/* Negative Prompt */}
+            <div className="card">
+              <div className="card-header">
+                <button
+                  onClick={() => setShowNegativePrompt(!showNegativePrompt)}
+                  className="flex items-center justify-between w-full text-left"
+                >
+                  <h2 className="text-lg font-semibold text-gray-900">Negative Prompt (Auto-filled)</h2>
+                  {showNegativePrompt ? (
+                    <ChevronUp className="h-5 w-5 text-gray-400" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-gray-400" />
+                  )}
+                </button>
+              </div>
+              {showNegativePrompt && (
+                <div className="card-body">
+                  <textarea
+                    value={formData.negative_prompt}
+                    onChange={(e) => handleFormChange('negative_prompt', e.target.value)}
+                    placeholder="blurry, low quality, distorted..."
+                    className="input min-h-[80px] resize-none"
+                    rows={2}
+                  />
+                  <p className="text-xs text-gray-500 mt-2">
+                    Common negative terms are pre-filled to improve image quality. You can modify or clear them.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Basic Settings */}
+            <div className="card">
+              <div className="card-header">
+                <h2 className="text-lg font-semibold text-gray-900">Settings</h2>
+              </div>
+              <div className="card-body space-y-4">
+                <div>
+                  <label className="label">Image Size</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { label: '512×512', width: 512, height: 512, icon: Square, description: 'Small Square' },
+                      { label: '768×768', width: 768, height: 768, icon: Square, description: 'Medium Square' },
+                      { label: '1024×1024', width: 1024, height: 1024, icon: Square, description: 'Large Square' },
+                      { label: '512×768', width: 512, height: 768, icon: Smartphone, description: 'Portrait' },
+                      { label: '768×512', width: 768, height: 512, icon: Monitor, description: 'Landscape' },
+                      { label: '1024×768', width: 1024, height: 768, icon: Maximize, description: 'Wide Screen' },
+                    ].map((size) => {
+                      const IconComponent = size.icon
+                      return (
+                        <button
+                          key={size.label}
+                          onClick={() => {
+                            handleFormChange('width', size.width)
+                            handleFormChange('height', size.height)
+                          }}
+                          className={`px-3 py-2 text-sm rounded border flex items-center justify-center space-x-2 ${
+                            formData.width === size.width && formData.height === size.height
+                              ? 'bg-primary-100 text-primary-800 border-primary-300'
+                              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                          }`}
+                          title={size.description}
+                        >
+                          <IconComponent className="h-4 w-4" />
+                          <span>{size.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                
+                <div>
+                  <label className="label">Steps</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { label: 'Fast (15)', value: 15, description: 'Quick generation' },
+                      { label: 'Balanced (20)', value: 20, description: 'Good quality/speed' },
+                      { label: 'Quality (30)', value: 30, description: 'Higher quality' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        onClick={() => handleFormChange('num_inference_steps', preset.value)}
+                        className={`px-3 py-2 text-sm rounded border ${
+                          formData.num_inference_steps === preset.value
+                            ? 'bg-primary-100 text-primary-800 border-primary-300'
+                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                        }`}
+                        title={preset.description}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label">CFG Scale</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { label: 'Creative (4)', value: 4.0, description: 'More creative freedom' },
+                      { label: 'Balanced (7)', value: 7.0, description: 'Good balance' },
+                      { label: 'Precise (10)', value: 10.0, description: 'Follows prompt closely' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        onClick={() => handleFormChange('guidance_scale', preset.value)}
+                        className={`px-3 py-2 text-sm rounded border ${
+                          formData.guidance_scale === preset.value
+                            ? 'bg-primary-100 text-primary-800 border-primary-300'
+                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                        }`}
+                        title={preset.description}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="label">Seed (Optional)</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      value={formData.seed}
+                      onChange={(e) => handleFormChange('seed', e.target.value)}
+                      placeholder="Empty for random"
+                      className="input flex-1"
+                    />
+                    <button
+                      onClick={handleRandomSeed}
+                      className="btn-outline px-3"
+                      title="Generate random seed"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Generate Button */}
+            <div className="card">
+              <div className="card-body">
+                <button
+                  onClick={handleGenerate}
+                  disabled={isGenerating || !formData.prompt.trim()}
+                  className="btn-primary w-full text-lg py-3"
+                >
+                  {isGenerating ? (
+                    <>
+                      <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
+                      Generating... {Math.round(progress)}%
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-5 w-5 mr-2" />
+                      Generate Image
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Progress */}
+            {isGenerating && (
+              <div className="card">
+                <div className="card-body">
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-sm">
+                      <span>{currentStep}</span>
+                      <span>{Math.round(progress)}%</span>
+                    </div>
+                    <div className="progress-bar">
+                      <div 
+                        className="progress-fill bg-primary-500"
+                        style={{ width: `${progress}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Error */}
+            {error && (
+              <div className="card border-red-200 bg-red-50">
+                <div className="card-body">
+                  <p className="text-red-800">{error}</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column - Results */}
+          <div className="space-y-6">
+            {result && result.image_data ? (
+              <div className="card">
+                <div className="card-header">
+                  <h2 className="text-lg font-semibold text-gray-900">Generated Image</h2>
+                </div>
+                <div className="card-body">
+                  <div className="space-y-4">
+                    <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
+                      <img
+                        src={DreamFastAPI.createImageUrl(result.image_data)}
+                        alt="Generated image"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleDownload}
+                        className="btn-primary flex-1"
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        Download
+                      </button>
+                      <button
+                        onClick={handleNewGeneration}
+                        className="btn-outline flex-1"
+                      >
+                        <Sparkles className="h-4 w-4 mr-2" />
+                        New Image
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="card">
+                <div className="card-body">
+                  <div className="aspect-square bg-gray-100 rounded-lg flex items-center justify-center">
+                    <div className="text-center text-gray-500">
+                      <Sparkles className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                      <p>Your generated image will appear here</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>

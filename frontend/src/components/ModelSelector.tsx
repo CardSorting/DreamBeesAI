@@ -6,9 +6,10 @@ interface ModelSelectorProps {
   models: ModelInfo[]
   selectedModel: ModelInfo | null
   onModelSelect: (model: ModelInfo) => void
+  compact?: boolean
 }
 
-export default function ModelSelector({ models, selectedModel, onModelSelect }: ModelSelectorProps) {
+export default function ModelSelector({ models, selectedModel, onModelSelect, compact = false }: ModelSelectorProps) {
   const getArchitectureIcon = (architecture: string) => {
     switch (architecture) {
       case 'sd15':
@@ -55,6 +56,26 @@ export default function ModelSelector({ models, selectedModel, onModelSelect }: 
         <h3 className="text-lg font-medium text-gray-900 mb-2">No Models Available</h3>
         <p className="text-gray-600">Please check your model directory and restart the server.</p>
       </div>
+    )
+  }
+
+  if (compact) {
+    return (
+      <select
+        value={selectedModel?.name || ''}
+        onChange={(e) => {
+          const model = models.find(m => m.name === e.target.value)
+          if (model) onModelSelect(model)
+        }}
+        className="input"
+      >
+        <option value="">Select a model...</option>
+        {models.map((model) => (
+          <option key={model.name} value={model.name}>
+            {model.name} ({getArchitectureLabel(model.architecture)})
+          </option>
+        ))}
+      </select>
     )
   }
 
