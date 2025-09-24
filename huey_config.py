@@ -52,20 +52,6 @@ TASK_CONFIG = {
 CONSUMER_CONFIG = {
     'workers': 2,  # Number of worker processes
     'periodic': True,  # Enable periodic tasks
-    'check_worker_health': True,  # Check worker health
-    'health_check_interval': 30,  # Health check interval in seconds
-    'scheduler_interval': 1,  # Scheduler interval in seconds
-    'max_errors': 1000,  # Max errors before stopping
-    'backoff': 1.15,  # Backoff multiplier
-    'max_backoff': 60,  # Max backoff delay
-    'utc': True,
-    'logfile': None,  # Log to stdout
-    'loglevel': 'INFO',
-    'simple_log': False,
-    'flush_locks': False,
-    'extra_locks': None,
-    'initial_delay': 0.1,
-    'backoff_jitter': 0.15,
 }
 
 def get_huey():

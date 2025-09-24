@@ -49,7 +49,7 @@ from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
 # Import Huey task system
-from huey_config import get_huey, start_consumer, stop_consumer, get_queue_stats as get_huey_queue_stats, clear_queue
+from huey_config import get_huey, start_consumer, stop_consumer, get_queue_stats, clear_queue
 from huey_tasks import (
     submit_generation_task, 
     submit_model_switch_task, 
@@ -1510,14 +1510,14 @@ async def get_task_status_endpoint(task_id: str):
         raise HTTPException(status_code=500, detail=f"Failed to get task status: {str(e)}")
 
 @app.get("/tasks/queue/stats", response_model=Dict[str, Any])
-async def get_queue_stats_endpoint():
+def get_queue_stats_endpoint():
     """Get queue statistics."""
     try:
         # Get Huey queue stats
-        huey_stats = get_huey_queue_stats()
+        huey_stats = get_queue_stats()
         
         # Get in-memory storage stats
-        memory_stats = get_memory_queue_stats()
+        memory_stats = task_storage.get_queue_stats()
         
         return {
             "success": True,
