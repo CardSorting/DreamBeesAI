@@ -79,6 +79,23 @@ class UserPreferences(Base):
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
 
+class TaskQueue(Base):
+    """Task queue tracking table."""
+    __tablename__ = "task_queue"
+    
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    task_id = Column(String, unique=True, nullable=False)
+    session_id = Column(String, nullable=False)
+    task_type = Column(String, nullable=False)  # 'generation', 'status', etc.
+    status = Column(String, nullable=False)  # 'pending', 'started', 'success', 'failure'
+    request_data = Column(Text)  # JSON string with request parameters
+    result_data = Column(Text)  # JSON string with result data
+    error_message = Column(Text)
+    created_at = Column(String, nullable=False)
+    started_at = Column(String)
+    completed_at = Column(String)
+    priority = Column(Integer, default=0)  # Higher number = higher priority
+
 # Database Models (Pydantic)
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
@@ -118,6 +135,21 @@ class UserPreference(BaseModel):
     preference_value: str
     created_at: datetime
     updated_at: datetime
+
+class TaskQueueRecord(BaseModel):
+    """Task queue record model."""
+    id: Optional[int] = None
+    task_id: str
+    session_id: str
+    task_type: str
+    status: str
+    request_data: Optional[Dict[str, Any]] = None
+    result_data: Optional[Dict[str, Any]] = None
+    error_message: Optional[str] = None
+    created_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    priority: int = 0
 
 # Database Operations
 class DatabaseManager:
@@ -211,6 +243,24 @@ class DatabaseManager:
                     )
                 """)
                 
+                # Task Queue table
+                await db.execute("""
+                    CREATE TABLE IF NOT EXISTS task_queue (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        task_id TEXT NOT NULL UNIQUE,
+                        session_id TEXT NOT NULL,
+                        task_type TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        request_data TEXT,
+                        result_data TEXT,
+                        error_message TEXT,
+                        created_at TEXT NOT NULL,
+                        started_at TEXT,
+                        completed_at TEXT,
+                        priority INTEGER DEFAULT 0
+                    )
+                """)
+                
                 # Create indexes for better performance
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_session_id ON user_sessions(session_id)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON user_sessions(expires_at)")
@@ -218,6 +268,10 @@ class DatabaseManager:
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_created_at ON generation_history(created_at)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_preferences_session_id ON user_preferences(session_id)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_preferences_key ON user_preferences(preference_key)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_task_queue_task_id ON task_queue(task_id)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_task_queue_session_id ON task_queue(session_id)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_task_queue_status ON task_queue(status)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_task_queue_priority ON task_queue(priority)")
                 
                 await db.commit()
                 
@@ -547,6 +601,137 @@ async def get_all_user_preferences(session_id: str) -> Dict[str, str]:
         """, (session_id,)) as cursor:
             rows = await cursor.fetchall()
             return {row[0]: row[1] for row in rows}
+
+# Task Queue Functions
+async def create_task_record(record: TaskQueueRecord) -> int:
+    """Create a new task record in the queue."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        cursor = await db.execute("""
+            INSERT INTO task_queue (
+                task_id, session_id, task_type, status, request_data,
+                created_at, priority
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (
+            record.task_id,
+            record.session_id,
+            record.task_type,
+            record.status,
+            json.dumps(record.request_data) if record.request_data else None,
+            record.created_at.isoformat(),
+            record.priority
+        ))
+        
+        await db.commit()
+        return cursor.lastrowid
+
+async def update_task_status(task_id: str, status: str, 
+                           result_data: Optional[Dict[str, Any]] = None,
+                           error_message: Optional[str] = None) -> bool:
+    """Update task status and result data."""
+    now = datetime.utcnow()
+    
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        if status == 'started':
+            await db.execute("""
+                UPDATE task_queue
+                SET status = ?, started_at = ?
+                WHERE task_id = ?
+            """, (status, now.isoformat(), task_id))
+        elif status in ['success', 'failure']:
+            await db.execute("""
+                UPDATE task_queue
+                SET status = ?, result_data = ?, error_message = ?, completed_at = ?
+                WHERE task_id = ?
+            """, (
+                status,
+                json.dumps(result_data) if result_data else None,
+                error_message,
+                now.isoformat(),
+                task_id
+            ))
+        else:
+            await db.execute("""
+                UPDATE task_queue
+                SET status = ?
+                WHERE task_id = ?
+            """, (status, task_id))
+        
+        await db.commit()
+        return True
+
+async def get_task_record(task_id: str) -> Optional[TaskQueueRecord]:
+    """Get a task record by task ID."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT id, task_id, session_id, task_type, status, request_data,
+                   result_data, error_message, created_at, started_at, completed_at, priority
+            FROM task_queue
+            WHERE task_id = ?
+        """, (task_id,)) as cursor:
+            row = await cursor.fetchone()
+            
+            if row:
+                return TaskQueueRecord(
+                    id=row[0],
+                    task_id=row[1],
+                    session_id=row[2],
+                    task_type=row[3],
+                    status=row[4],
+                    request_data=json.loads(row[5]) if row[5] else None,
+                    result_data=json.loads(row[6]) if row[6] else None,
+                    error_message=row[7],
+                    created_at=datetime.fromisoformat(row[8]),
+                    started_at=datetime.fromisoformat(row[9]) if row[9] else None,
+                    completed_at=datetime.fromisoformat(row[10]) if row[10] else None,
+                    priority=row[11]
+                )
+            
+            return None
+
+async def get_session_tasks(session_id: str, limit: int = 50) -> List[TaskQueueRecord]:
+    """Get task records for a session."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT id, task_id, session_id, task_type, status, request_data,
+                   result_data, error_message, created_at, started_at, completed_at, priority
+            FROM task_queue
+            WHERE session_id = ?
+            ORDER BY created_at DESC, priority DESC
+            LIMIT ?
+        """, (session_id, limit)) as cursor:
+            rows = await cursor.fetchall()
+            
+            records = []
+            for row in rows:
+                records.append(TaskQueueRecord(
+                    id=row[0],
+                    task_id=row[1],
+                    session_id=row[2],
+                    task_type=row[3],
+                    status=row[4],
+                    request_data=json.loads(row[5]) if row[5] else None,
+                    result_data=json.loads(row[6]) if row[6] else None,
+                    error_message=row[7],
+                    created_at=datetime.fromisoformat(row[8]),
+                    started_at=datetime.fromisoformat(row[9]) if row[9] else None,
+                    completed_at=datetime.fromisoformat(row[10]) if row[10] else None,
+                    priority=row[11]
+                ))
+            
+            return records
+
+async def get_queue_stats() -> Dict[str, int]:
+    """Get queue statistics."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT status, COUNT(*) FROM task_queue GROUP BY status
+        """) as cursor:
+            rows = await cursor.fetchall()
+            
+            stats = {row[0]: row[1] for row in rows}
+            stats['total'] = sum(stats.values())
+            
+            return stats
 
 # Initialize database on module import
 async def initialize_database():

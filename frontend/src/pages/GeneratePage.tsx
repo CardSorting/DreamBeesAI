@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette } from 'lucide-react'
+import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette, Timer, PlayCircle, XCircle, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
@@ -41,6 +41,13 @@ export default function GeneratePage() {
   const [totalSteps, setTotalSteps] = useState<number>(0)
   const [completedSteps, setCompletedSteps] = useState<number>(0)
   const [elapsedTime, setElapsedTime] = useState<number>(0)
+  
+  // New async task states
+  const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
+  const [taskStatus, setTaskStatus] = useState<string>('')
+  const [queuePosition, setQueuePosition] = useState<number | null>(null)
+  const [estimatedWaitTime, setEstimatedWaitTime] = useState<number | null>(null)
+  const [submittedTasks, setSubmittedTasks] = useState<Array<{taskId: string, prompt: string, status: string, submittedAt: Date}>>([])
 
 
   // Helper function to format time remaining
@@ -54,59 +61,132 @@ export default function GeneratePage() {
     }
   }
 
-  // Helper function to get phase information with friendly messages
-  const getPhaseInfo = (status: string, progress: number, modelName?: string, steps?: number) => {
-    const phases = [
-      { 
-        id: 'initializing', 
-        name: 'Preparing Magic', 
-        icon: Brain, 
-        description: `Loading ${modelName || 'your model'} and setting up the creative workspace...`,
-        friendlyMessage: 'Getting everything ready for your masterpiece! 🎨'
-      },
-      { 
-        id: 'processing', 
-        name: 'Creating Art', 
-        icon: Palette, 
-        description: `Painting your vision with ${steps || 20} careful brushstrokes...`,
-        friendlyMessage: 'Watch the magic happen! ✨'
-      },
-      { 
-        id: 'finalizing', 
-        name: 'Adding Polish', 
-        icon: Zap, 
-        description: 'Adding the final touches and preparing your artwork...',
-        friendlyMessage: 'Almost there! Adding those perfect details! 🌟'
-      },
-      { 
-        id: 'complete', 
-        name: 'Complete', 
-        icon: CheckCircle, 
-        description: 'Your artwork is ready!',
-        friendlyMessage: 'Ta-da! Your creation is complete! 🎉'
+  // Function to submit async generation task
+  const submitAsyncTask = async () => {
+    try {
+      setIsGenerating(true)
+      setError(null)
+      setCurrentTaskId(null)
+      setQueuePosition(null)
+      setEstimatedWaitTime(null)
+      
+      // Convert formData to ImageGenerationRequest format
+      const requestData = {
+        prompt: formData.prompt,
+        negative_prompt: formData.negative_prompt || undefined,
+        width: formData.width,
+        height: formData.height,
+        num_inference_steps: formData.num_inference_steps,
+        guidance_scale: formData.guidance_scale,
+        seed: formData.seed ? parseInt(formData.seed) : undefined,
+        scheduler: formData.scheduler,
+        model_name: selectedModel?.name || undefined,
+        lora_scale: selectedLoRA ? parseFloat(formData.lora_scale) : undefined,
+        lora_model: selectedLoRA?.name || undefined,
+        lora_trigger_word: selectedLoRA?.trigger_word || undefined,
+        return_image: true,
+        return_metadata: true
       }
-    ]
-
-    switch (status) {
-      case 'starting':
-        return { ...phases[0], progress: 10 }
-      case 'inference_complete':
-        return { ...phases[2], progress: 90 }
-      case 'complete':
-        return { ...phases[3], progress: 100 }
-      case 'error':
-        return { 
-          id: 'error', 
-          name: 'Oops!', 
-          icon: AlertCircle, 
-          description: 'Something went wrong during generation', 
-          friendlyMessage: 'Don\'t worry, let\'s try again! 💪',
-          progress: 0 
-        }
-      default:
-        return { ...phases[1], progress: Math.max(20, Math.min(80, progress)) }
+      
+      // Submit task to queue
+      const taskResponse = await DreamFastAPI.submitGenerationTask(requestData)
+      
+      if (taskResponse.success) {
+        setCurrentTaskId(taskResponse.task_id)
+        setQueuePosition(taskResponse.queue_position || 0)
+        setEstimatedWaitTime(taskResponse.estimated_wait_time || 0)
+        
+        // Add to submitted tasks list
+        setSubmittedTasks(prev => [...prev, {
+          taskId: taskResponse.task_id,
+          prompt: formData.prompt,
+          status: 'pending',
+          submittedAt: new Date()
+        }])
+        
+        toast.success(`Task submitted! Queue position: ${taskResponse.queue_position}`)
+        
+        // Start polling for task status
+        pollTaskStatus(taskResponse.task_id)
+      } else {
+        throw new Error(taskResponse.error || 'Failed to submit task')
+      }
+    } catch (error) {
+      console.error('Failed to submit task:', error)
+      setError(error instanceof Error ? error.message : 'Failed to submit generation task')
+      toast.error('Failed to submit generation task')
+      setIsGenerating(false)
     }
   }
+
+  // Function to poll task status
+  const pollTaskStatus = async (taskId: string) => {
+    const maxPollTime = 10 * 60 * 1000 // 10 minutes
+    const pollInterval = 2000 // 2 seconds
+    const startTime = Date.now()
+    
+    const poll = async () => {
+      try {
+        const status = await DreamFastAPI.getTaskStatus(taskId)
+        setTaskStatus(status.status)
+        
+        // Update submitted tasks list
+        setSubmittedTasks(prev => prev.map(task => 
+          task.taskId === taskId ? { ...task, status: status.status } : task
+        ))
+        
+        if (status.status === 'success' && status.result) {
+          // Task completed successfully
+          setResult(status.result)
+          setIsGenerating(false)
+          toast.success('Generation completed!')
+          
+          // Auto-save to gallery if image data is present
+          if (status.result.image_data) {
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+            const filename = `dreamfast-${timestamp}.png`
+            
+            const saveResult = await DreamFastAPI.saveImageToPublic(status.result.image_data, filename)
+            if (saveResult.success && saveResult.url) {
+              setSavedImageUrl(saveResult.url)
+              toast.success('Image saved to gallery!')
+            }
+          }
+          
+          return // Stop polling
+        } else if (status.status === 'failure') {
+          // Task failed
+          setError(status.error || 'Generation failed')
+          setIsGenerating(false)
+          toast.error('Generation failed')
+          return // Stop polling
+        } else if (status.status === 'started') {
+          // Task is now processing
+          setIsGenerating(true)
+          setCurrentPhase('processing')
+          setProgress(10)
+        }
+        
+        // Continue polling if not completed and within time limit
+        if (Date.now() - startTime < maxPollTime) {
+          setTimeout(poll, pollInterval)
+        } else {
+          setError('Generation timeout')
+          setIsGenerating(false)
+          toast.error('Generation timeout')
+        }
+      } catch (error) {
+        console.error('Failed to poll task status:', error)
+        setError('Failed to check task status')
+        setIsGenerating(false)
+        toast.error('Failed to check task status')
+      }
+    }
+    
+    // Start polling
+    poll()
+  }
+
 
   // Load form data from session preferences
   const loadFormDataFromSession = (): GenerationFormData => {
@@ -277,100 +357,17 @@ export default function GeneratePage() {
       return
     }
 
-    setIsGenerating(true)
-    setProgress(0)
-    setCurrentStep('Initializing generation...')
-    setCurrentPhase('initializing')
-    setError(null)
-    setResult(null)
-    setGenerationStartTime(Date.now())
-    setTotalSteps(formData.num_inference_steps)
-    setCompletedSteps(0)
-    
-
-    // Clear any existing progress interval
-    if (progressInterval) {
-      clearInterval(progressInterval)
-      setProgressInterval(null)
-    }
-
     try {
-      const request = {
-        ...formData,
-        seed: formData.seed ? parseInt(formData.seed) : undefined,
-        lora_scale: formData.lora_scale ? parseFloat(formData.lora_scale) : undefined,
-        lora_model: selectedLoRA?.name || undefined,
-        lora_trigger_word: selectedLoRA?.trigger_word || undefined,
-        return_image: true,
-        return_metadata: true,
-      }
-
-      await DreamFastAPI.generateImageStream(request, (progress) => {
-        // Get enhanced phase information with friendly messages
-        const phaseInfo = getPhaseInfo(
-          progress.status, 
-          progress.progress || 0, 
-          selectedModel?.name, 
-          formData.num_inference_steps
-        )
-        
-        // Update phase if it changed
-        if (currentPhase !== phaseInfo.id) {
-          setCurrentPhase(phaseInfo.id)
-        }
-        
-        setCurrentStep(phaseInfo.description)
-        setProgress(phaseInfo.progress)
-        
-        // Update step progress for processing phase
-        if (phaseInfo.id === 'processing' && progress.step) {
-          setCompletedSteps(progress.step)
-        }
-        
-
-        if (progress.status === 'complete' && progress.success) {
-          setIsGenerating(false)
-          setProgress(100)
-          setCurrentPhase('complete')
-          setCurrentStep(phaseInfo.friendlyMessage)
-          setResult(progress)
-          setCompletedSteps(totalSteps)
-          
-          // Show success animation briefly before hiding progress
-          setTimeout(() => {
-            setCurrentStep('')
-            setCurrentPhase('')
-          }, 3000)
-          
-          toast.success('🎉 Your artwork is ready!')
-          
-          // Save current form data as preferences and refresh session history
-          saveFormDataAsPreferences()
-          sessionManager.refreshHistory()
-        } else if (progress.status === 'error') {
-          setIsGenerating(false)
-          setProgress(0)
-          setCurrentPhase('error')
-          setCurrentStep(phaseInfo.friendlyMessage)
-          setError(progress.error || 'Generation failed')
-          toast.error(phaseInfo.friendlyMessage)
-        }
-      })
+      // Save form data as preferences
+      await saveFormDataAsPreferences()
+      
+      // Use async task submission instead of streaming
+      await submitAsyncTask()
+      
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Generation failed'
-      setIsGenerating(false)
-      setProgress(0)
-      setCurrentStep('Don\'t worry, let\'s try again! 💪')
-      setCurrentPhase('error')
-      setError(errorMessage)
-      
-      // Clear any existing progress interval
-      if (progressInterval) {
-        clearInterval(progressInterval)
-        setProgressInterval(null)
-      }
-      
-      toast.error('Don\'t worry, let\'s try again! 💪')
+      console.error('Generation failed:', error)
+      setError(error instanceof Error ? error.message : 'Generation failed')
+      toast.error('Generation failed')
     }
   }
 
@@ -734,6 +731,69 @@ export default function GeneratePage() {
                 )}
               </div>
             </div>
+
+            {/* Queue Status Section */}
+            {(currentTaskId || submittedTasks.length > 0) && (
+              <div className="card border-2 border-blue-200 shadow-lg">
+                <div className="card-header">
+                  <h3 className="text-lg font-semibold text-gray-900 flex items-center">
+                    <Activity className="h-5 w-5 mr-2" />
+                    Task Queue Status
+                  </h3>
+                </div>
+                <div className="card-body">
+                  {currentTaskId && (
+                    <div className="mb-4 p-4 bg-blue-50 rounded-lg">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-medium text-blue-900">Current Task</p>
+                          <p className="text-sm text-blue-700">ID: {currentTaskId}</p>
+                          <p className="text-sm text-blue-700">Status: {taskStatus}</p>
+                          {queuePosition !== null && (
+                            <p className="text-sm text-blue-700">Queue Position: {queuePosition}</p>
+                          )}
+                          {estimatedWaitTime !== null && (
+                            <p className="text-sm text-blue-700">Est. Wait Time: {formatTimeRemaining(estimatedWaitTime)}</p>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          {taskStatus === 'pending' && <Timer className="h-6 w-6 text-yellow-600" />}
+                          {taskStatus === 'started' && <PlayCircle className="h-6 w-6 text-green-600" />}
+                          {taskStatus === 'success' && <CheckCircle className="h-6 w-6 text-green-600" />}
+                          {taskStatus === 'failure' && <XCircle className="h-6 w-6 text-red-600" />}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {submittedTasks.length > 0 && (
+                    <div>
+                      <h4 className="font-medium text-gray-900 mb-2">Recent Tasks</h4>
+                      <div className="space-y-2">
+                        {submittedTasks.slice(0, 5).map((task) => (
+                          <div key={task.taskId} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-gray-900 truncate">{task.prompt}</p>
+                              <p className="text-xs text-gray-600">{task.submittedAt.toLocaleTimeString()}</p>
+                            </div>
+                            <div className="flex items-center">
+                              <span className={`badge ${
+                                task.status === 'pending' ? 'badge-warning' :
+                                task.status === 'started' ? 'badge-info' :
+                                task.status === 'success' ? 'badge-success' :
+                                'badge-error'
+                              }`}>
+                                {task.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Enhanced Progress with Friendly Experience */}
             {(isGenerating || currentPhase === 'complete') && (

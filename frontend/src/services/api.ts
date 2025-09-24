@@ -59,6 +59,53 @@ export interface HistoryResponse {
   error?: string
 }
 
+// Task management types
+export interface TaskSubmissionResponse {
+  success: boolean
+  task_id: string
+  message: string
+  queue_position?: number
+  estimated_wait_time?: number
+  error?: string
+}
+
+export interface TaskStatusResponse {
+  success: boolean
+  task_id: string
+  status: string
+  progress?: Record<string, any>
+  result?: Record<string, any>
+  error?: string
+}
+
+export interface QueueStatusResponse {
+  success: boolean
+  queue_stats?: Record<string, any>
+  active_tasks?: Array<{
+    task_id: string
+    task_type: string
+    status: string
+    created_at: string
+    started_at?: string
+    completed_at?: string
+    request_data?: Record<string, any>
+    result_data?: Record<string, any>
+    error_message?: string
+  }>
+  pending_tasks?: Array<{
+    task_id: string
+    task_type: string
+    status: string
+    created_at: string
+    started_at?: string
+    completed_at?: string
+    request_data?: Record<string, any>
+    result_data?: Record<string, any>
+    error_message?: string
+  }>
+  error?: string
+}
+
 // Create axios instance with base configuration
 const api = axios.create({
   baseURL: '/api',
@@ -138,10 +185,44 @@ export class DreamFastAPI {
     return response.data
   }
 
-  // Image Generation
-  static async generateImage(request: ImageGenerationRequest): Promise<ImageGenerationResponse> {
-    const response = await api.post<ImageGenerationResponse>('/generate', request)
+  // Image Generation (Async Task Submission)
+  static async submitGenerationTask(request: ImageGenerationRequest): Promise<TaskSubmissionResponse> {
+    const response = await api.post<TaskSubmissionResponse>('/generate', request)
     return response.data
+  }
+
+  // Legacy synchronous generation (for backward compatibility)
+  static async generateImage(request: ImageGenerationRequest): Promise<ImageGenerationResponse> {
+    // Submit task and wait for completion
+    const taskResponse = await this.submitGenerationTask(request)
+    if (!taskResponse.success) {
+      throw new Error(taskResponse.error || 'Failed to submit generation task')
+    }
+
+    // Poll for completion
+    const taskId = taskResponse.task_id
+    const maxWaitTime = 10 * 60 * 1000 // 10 minutes
+    const pollInterval = 2000 // 2 seconds
+    const startTime = Date.now()
+
+    while (Date.now() - startTime < maxWaitTime) {
+      const status = await this.getTaskStatus(taskId)
+      
+      if (status.status === 'success' && status.result) {
+        return {
+          success: true,
+          image_data: status.result.image_data,
+          metadata: status.result.metadata
+        }
+      } else if (status.status === 'failure') {
+        throw new Error(status.error || 'Generation failed')
+      }
+
+      // Wait before next poll
+      await new Promise(resolve => setTimeout(resolve, pollInterval))
+    }
+
+    throw new Error('Generation timeout')
   }
 
   // Streaming Generation
@@ -199,6 +280,22 @@ export class DreamFastAPI {
     }
   }
 
+
+  // Task Management Methods
+  static async getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
+    const response = await api.get<TaskStatusResponse>(`/task/${taskId}/status`)
+    return response.data
+  }
+
+  static async getQueueStatus(): Promise<QueueStatusResponse> {
+    const response = await api.get<QueueStatusResponse>('/queue/status')
+    return response.data
+  }
+
+  static async getSessionTasks(sessionId: string, limit: number = 20): Promise<QueueStatusResponse> {
+    const response = await api.get<QueueStatusResponse>(`/session/${sessionId}/tasks?limit=${limit}`)
+    return response.data
+  }
 
   // Utility Methods
   static async cleanup(): Promise<void> {

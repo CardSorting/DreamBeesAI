@@ -4,7 +4,6 @@ import { motion } from 'framer-motion'
 import {
   Palette,
   Settings,
-  Zap,
   Menu,
   X,
   Wifi,
@@ -22,7 +21,6 @@ interface LayoutProps {
 
 const navigation = [
   { name: 'Home', href: '/', icon: Palette },
-  { name: 'Generate', href: '/generate', icon: Zap },
   { name: 'Gallery', href: '/gallery', icon: ImageIcon },
   { name: 'Models', href: '/models', icon: Settings },
 ]

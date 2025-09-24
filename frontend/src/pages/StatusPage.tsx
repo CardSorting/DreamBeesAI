@@ -8,15 +8,18 @@ import {
   Activity,
   CheckCircle,
   XCircle,
-  AlertTriangle
+  AlertTriangle,
+  Timer,
+  PlayCircle
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamFastAPI } from '../services/api'
+import { DreamFastAPI, QueueStatusResponse } from '../services/api'
 import { SystemStatus, HealthCheck } from '../types/api'
 
 export default function StatusPage() {
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null)
   const [healthCheck, setHealthCheck] = useState<HealthCheck | null>(null)
+  const [queueStatus, setQueueStatus] = useState<QueueStatusResponse | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null)
 
@@ -24,10 +27,15 @@ export default function StatusPage() {
     try {
       setIsLoading(true)
       
-      // Load only status (which includes health info) to reduce API calls
-      const status = await DreamFastAPI.getStatus()
+      // Load system status and queue status in parallel
+      const [status, queue] = await Promise.all([
+        DreamFastAPI.getStatus(),
+        DreamFastAPI.getQueueStatus()
+      ])
       
       setSystemStatus(status)
+      setQueueStatus(queue)
+      
       // Create a health check object from status data
       setHealthCheck({
         status: status.pipeline_loaded ? 'healthy' : 'loading',
@@ -176,6 +184,66 @@ export default function StatusPage() {
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Queue Status */}
+      <div className="card">
+        <div className="card-header">
+          <h2 className="text-lg font-semibold text-gray-900 flex items-center">
+            <Activity className="h-5 w-5 mr-2" />
+            Task Queue Status
+          </h2>
+        </div>
+        <div className="card-body">
+          {queueStatus ? (
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+              <div className="text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <PlayCircle className="h-6 w-6 text-green-600" />
+                </div>
+                <p className="text-2xl font-bold text-green-600">
+                  {queueStatus.queue_stats?.total_active || 0}
+                </p>
+                <p className="text-sm text-gray-600">Active Tasks</p>
+              </div>
+              
+              <div className="text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <Timer className="h-6 w-6 text-yellow-600" />
+                </div>
+                <p className="text-2xl font-bold text-yellow-600">
+                  {queueStatus.queue_stats?.total_pending || 0}
+                </p>
+                <p className="text-sm text-gray-600">Pending Tasks</p>
+              </div>
+              
+              <div className="text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <CheckCircle className="h-6 w-6 text-blue-600" />
+                </div>
+                <p className="text-2xl font-bold text-blue-600">
+                  {queueStatus.queue_stats?.total_completed || 0}
+                </p>
+                <p className="text-sm text-gray-600">Completed</p>
+              </div>
+              
+              <div className="text-center">
+                <div className="flex items-center justify-center mb-2">
+                  <XCircle className="h-6 w-6 text-red-600" />
+                </div>
+                <p className="text-2xl font-bold text-red-600">
+                  {queueStatus.queue_stats?.total_failed || 0}
+                </p>
+                <p className="text-sm text-gray-600">Failed</p>
+              </div>
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <Loader2 className="h-8 w-8 animate-spin text-primary-600 mx-auto mb-4" />
+              <p className="text-gray-600">Loading queue status...</p>
+            </div>
+          )}
         </div>
       </div>
 

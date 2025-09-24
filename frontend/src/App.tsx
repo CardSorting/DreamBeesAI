@@ -2,7 +2,6 @@ import { Routes, Route } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import Layout from './components/Layout'
-import HomePage from './pages/HomePage'
 import GeneratePage from './pages/GeneratePage'
 import ModelsPage from './pages/ModelsPage'
 import GalleryPage from './pages/GalleryPage'
@@ -53,8 +52,7 @@ function App() {
     >
       <Layout>
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/generate" element={<GeneratePage />} />
+          <Route path="/" element={<GeneratePage />} />
           <Route path="/models" element={<ModelsPage />} />
           <Route path="/gallery" element={<GalleryPage />} />
           <Route path="/gallery/:filename" element={<ImageDetailPage />} />

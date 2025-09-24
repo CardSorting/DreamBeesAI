@@ -46,6 +46,10 @@ from production_pipeline import ProductionDiffusionPipeline, list_available_mode
 from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
+# Import Celery integration
+from celery_app import celery_app, submit_generation_task, get_task_status, get_queue_stats
+from database import get_task_record, get_session_tasks, TaskQueueRecord
+
 # Set up logging
 logging.basicConfig(
     level=logging.INFO,
@@ -181,6 +185,32 @@ class HistoryResponse(BaseModel):
     success: bool
     history: Optional[List[Dict[str, Any]]] = None
     count: Optional[int] = None
+    error: Optional[str] = None
+
+class TaskSubmissionResponse(BaseModel):
+    """Response model for task submission."""
+    success: bool
+    task_id: str
+    message: str
+    queue_position: Optional[int] = None
+    estimated_wait_time: Optional[int] = None
+    error: Optional[str] = None
+
+class TaskStatusResponse(BaseModel):
+    """Response model for task status."""
+    success: bool
+    task_id: str
+    status: str
+    progress: Optional[Dict[str, Any]] = None
+    result: Optional[Dict[str, Any]] = None
+    error: Optional[str] = None
+
+class QueueStatusResponse(BaseModel):
+    """Response model for queue status."""
+    success: bool
+    queue_stats: Optional[Dict[str, Any]] = None
+    active_tasks: Optional[List[Dict[str, Any]]] = None
+    pending_tasks: Optional[List[Dict[str, Any]]] = None
     error: Optional[str] = None
 
 # Global variables for tracking
@@ -391,63 +421,159 @@ async def load_model(
         logger.error(f"Failed to load model: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to load model: {str(e)}")
 
-@app.post("/generate", response_model=ImageGenerationResponse)
-async def generate_image(
+@app.post("/generate", response_model=TaskSubmissionResponse)
+async def submit_generation_task_endpoint(
     request: ImageGenerationRequest,
-    background_tasks: BackgroundTasks,
-    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline),
     session_id: str = Depends(get_current_session)
 ):
-    """Generate an image using the diffusion pipeline."""
+    """Submit an image generation task to the queue."""
     try:
-        logger.info(f"Starting image generation with prompt: {request.prompt[:50]}...")
+        logger.info(f"Submitting image generation task with prompt: {request.prompt[:50]}...")
         
-        # Generate image
-        result = await pipeline.generate_image(
-            prompt=request.prompt,
-            negative_prompt=request.negative_prompt,
-            width=request.width,
-            height=request.height,
-            num_inference_steps=request.num_inference_steps,
-            guidance_scale=request.guidance_scale,
-            seed=request.seed,
-            scheduler=request.scheduler,
-            model_name=request.model_name,
-            lora_scale=request.lora_scale,
+        # Convert request to dict for Celery
+        request_data = request.dict()
+        
+        # Submit task to Celery
+        task_id = submit_generation_task(request_data, session_id)
+        
+        # Get queue stats to estimate position
+        queue_stats = get_queue_stats()
+        
+        # Calculate estimated queue position (simplified)
+        queue_position = queue_stats.get('pending', 0) + 1
+        estimated_wait_time = queue_position * 30  # Rough estimate: 30 seconds per task
+        
+        logger.info(f"Task {task_id} submitted successfully, queue position: {queue_position}")
+        
+        return TaskSubmissionResponse(
+            success=True,
+            task_id=task_id,
+            message=f"Generation task submitted successfully. Queue position: {queue_position}",
+            queue_position=queue_position,
+            estimated_wait_time=estimated_wait_time
         )
-        
-        # Prepare response
-        response_data = {"success": True}
-        
-        if request.return_image:
-            response_data["image_data"] = image_to_base64(result["image"])
-        
-        if request.return_metadata:
-            response_data["metadata"] = {
-                "inference_time": result["inference_time"],
-                "total_time": result["total_time"],
-                "memory_usage_mb": result["memory_usage_mb"],
-                "peak_memory_mb": result["peak_memory_mb"],
-                "seed_used": result["seed_used"],
-                "actual_dimensions": result["actual_dimensions"],
-                "parameters": result["parameters"]
-            }
-        
-        # Save generation record to session history
-        background_tasks.add_task(
-            save_generation_to_session,
-            session_id,
-            request,
-            response_data.get("metadata", {}),
-            response_data.get("image_data")
-        )
-        
-        logger.info(f"Image generation completed in {result['total_time']:.3f}s")
-        return ImageGenerationResponse(**response_data)
         
     except Exception as e:
-        logger.error(f"Image generation failed: {e}")
-        return ImageGenerationResponse(
+        logger.error(f"Failed to submit generation task: {e}")
+        return TaskSubmissionResponse(
+            success=False,
+            task_id="",
+            message="Failed to submit generation task",
+            error=str(e)
+        )
+
+@app.get("/task/{task_id}/status", response_model=TaskStatusResponse)
+async def get_task_status_endpoint(task_id: str):
+    """Get the status of a specific task."""
+    try:
+        # Get task status from Celery
+        celery_status = get_task_status(task_id)
+        
+        # Get task record from database
+        task_record = await get_task_record(task_id)
+        
+        if not task_record:
+            raise HTTPException(status_code=404, detail="Task not found")
+        
+        # Prepare response
+        response_data = {
+            "success": True,
+            "task_id": task_id,
+            "status": celery_status["state"].lower(),
+            "progress": celery_status.get("info", {}),
+            "result": celery_status.get("result")
+        }
+        
+        # Add additional info from database record
+        if task_record:
+            response_data["progress"]["created_at"] = task_record.created_at.isoformat()
+            if task_record.started_at:
+                response_data["progress"]["started_at"] = task_record.started_at.isoformat()
+            if task_record.completed_at:
+                response_data["progress"]["completed_at"] = task_record.completed_at.isoformat()
+        
+        return TaskStatusResponse(**response_data)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get task status for {task_id}: {e}")
+        return TaskStatusResponse(
+            success=False,
+            task_id=task_id,
+            status="error",
+            error=str(e)
+        )
+
+@app.get("/queue/status", response_model=QueueStatusResponse)
+async def get_queue_status_endpoint():
+    """Get current queue status and statistics."""
+    try:
+        # Get queue stats from Celery
+        celery_stats = get_queue_stats()
+        
+        # Get queue stats from database
+        db_stats = await get_queue_stats()
+        
+        # Get recent tasks
+        recent_tasks = []
+        # Note: This would need to be implemented to get recent tasks from database
+        
+        response_data = {
+            "success": True,
+            "queue_stats": {
+                "celery": celery_stats,
+                "database": db_stats,
+                "total_pending": db_stats.get('pending', 0),
+                "total_active": db_stats.get('started', 0),
+                "total_completed": db_stats.get('success', 0),
+                "total_failed": db_stats.get('failure', 0)
+            },
+            "active_tasks": recent_tasks,
+            "pending_tasks": recent_tasks
+        }
+        
+        return QueueStatusResponse(**response_data)
+        
+    except Exception as e:
+        logger.error(f"Failed to get queue status: {e}")
+        return QueueStatusResponse(
+            success=False,
+            error=str(e)
+        )
+
+@app.get("/session/{session_id}/tasks", response_model=QueueStatusResponse)
+async def get_session_tasks_endpoint(session_id: str, limit: int = 20):
+    """Get tasks for a specific session."""
+    try:
+        # Get tasks for session
+        tasks = await get_session_tasks(session_id, limit)
+        
+        # Convert to response format
+        task_list = []
+        for task in tasks:
+            task_list.append({
+                "task_id": task.task_id,
+                "task_type": task.task_type,
+                "status": task.status,
+                "created_at": task.created_at.isoformat(),
+                "started_at": task.started_at.isoformat() if task.started_at else None,
+                "completed_at": task.completed_at.isoformat() if task.completed_at else None,
+                "request_data": task.request_data,
+                "result_data": task.result_data,
+                "error_message": task.error_message
+            })
+        
+        return QueueStatusResponse(
+            success=True,
+            queue_stats={"session_tasks": len(task_list)},
+            active_tasks=task_list,
+            pending_tasks=task_list
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to get session tasks for {session_id}: {e}")
+        return QueueStatusResponse(
             success=False,
             error=str(e)
         )
