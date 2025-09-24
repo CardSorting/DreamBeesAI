@@ -23,6 +23,32 @@ logger = logging.getLogger(__name__)
 # Global pipeline instance for tasks
 _pipeline_instance: Optional[ProductionDiffusionPipeline] = None
 
+def run_async_in_sync(coro):
+    """Helper function to run async coroutines in sync context for Huey tasks."""
+    import asyncio
+    try:
+        # Try to get existing event loop
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # If loop is running, we need to create a new one
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            try:
+                return loop.run_until_complete(coro)
+            finally:
+                loop.close()
+        else:
+            # Use existing loop
+            return loop.run_until_complete(coro)
+    except RuntimeError:
+        # No event loop exists, create a new one
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            return loop.run_until_complete(coro)
+        finally:
+            loop.close()
+
 def get_pipeline_instance() -> ProductionDiffusionPipeline:
     """Get or create pipeline instance for tasks."""
     global _pipeline_instance
@@ -31,7 +57,7 @@ def get_pipeline_instance() -> ProductionDiffusionPipeline:
         logger.info("🚀 Created new pipeline instance for Huey tasks")
     return _pipeline_instance
 
-@task(timeout=600, retries=3, retry_delay=1)
+@task(timeout=600, retries=3, retry_delay=5)
 def generate_image_task(
     task_id: str,
     session_id: str,
@@ -50,10 +76,12 @@ def generate_image_task(
     """
     start_time = time.time()
     logger.info(f"🎨 Starting image generation task {task_id}")
+    logger.info(f"📋 Task parameters: {generation_params}")
     
     try:
         # Update task status to started
         task_storage.update_task_status(task_id, 'started')
+        logger.info(f"✅ Task {task_id} status updated to 'started'")
         
         # Get pipeline instance
         pipeline = get_pipeline_instance()
@@ -70,7 +98,8 @@ def generate_image_task(
         # Load model if not already loaded
         if not pipeline.is_loaded:
             try:
-                pipeline.load_model()
+                logger.info("🔄 Loading model...")
+                run_async_in_sync(pipeline.load_model())
                 logger.info("✅ Loaded default model")
             except Exception as e:
                 logger.error(f"❌ Failed to load model: {e}")
@@ -91,7 +120,8 @@ def generate_image_task(
         
         # Generate image
         generation_start = time.time()
-        result = pipeline.generate_image(
+        logger.info("🚀 Starting image generation...")
+        result = run_async_in_sync(pipeline.generate_image(
             prompt=prompt,
             negative_prompt=negative_prompt,
             width=width,
@@ -100,23 +130,22 @@ def generate_image_task(
             guidance_scale=guidance_scale,
             seed=seed,
             scheduler=scheduler,
-            lora_scale=lora_scale,
-            return_image=True,
-            return_metadata=True
-        )
+            lora_scale=lora_scale
+        ))
         generation_time = time.time() - generation_start
         
         # Prepare result data
         result_data = {
-            'image_data': result.get('image_data'),
-            'metadata': result.get('metadata', {}),
+            'image': result.get('image'),  # PIL Image object
             'inference_time': generation_time,
             'total_time': time.time() - start_time,
             'memory_usage_mb': pipeline.get_memory_usage(),
             'seed_used': result.get('seed_used', seed),
             'model_used': pipeline.current_model_path.stem if pipeline.current_model_path else 'unknown',
             'task_id': task_id,
-            'session_id': session_id
+            'session_id': session_id,
+            'parameters': result.get('parameters', {}),
+            'actual_dimensions': result.get('actual_dimensions', {})
         }
         
         # Update task status to success
@@ -128,15 +157,27 @@ def generate_image_task(
         
     except Exception as e:
         error_msg = str(e)
-        logger.error(f"❌ Image generation failed for task {task_id}: {error_msg}")
+        import traceback
+        error_traceback = traceback.format_exc()
         
-        # Update task status to failure
-        task_storage.update_task_status(task_id, 'failure', error_message=error_msg)
+        logger.error(f"❌ Image generation failed for task {task_id}: {error_msg}")
+        logger.error(f"❌ Full traceback: {error_traceback}")
+        
+        # Update task status to failure with detailed error info
+        error_data = {
+            'error_message': error_msg,
+            'error_type': type(e).__name__,
+            'error_traceback': error_traceback,
+            'task_id': task_id,
+            'session_id': session_id,
+            'generation_params': generation_params
+        }
+        task_storage.update_task_status(task_id, 'failure', error_message=error_msg, result_data=error_data)
         
         # Re-raise the exception so Huey can handle retries
         raise
 
-@task(timeout=300, retries=2, retry_delay=1)
+@task(timeout=300, retries=2, retry_delay=3)
 def model_switch_task(
     task_id: str,
     session_id: str,
@@ -185,15 +226,27 @@ def model_switch_task(
         
     except Exception as e:
         error_msg = str(e)
-        logger.error(f"❌ Model switch failed for task {task_id}: {error_msg}")
+        import traceback
+        error_traceback = traceback.format_exc()
         
-        # Update task status to failure
-        task_storage.update_task_status(task_id, 'failure', error_message=error_msg)
+        logger.error(f"❌ Model switch failed for task {task_id}: {error_msg}")
+        logger.error(f"❌ Full traceback: {error_traceback}")
+        
+        # Update task status to failure with detailed error info
+        error_data = {
+            'error_message': error_msg,
+            'error_type': type(e).__name__,
+            'error_traceback': error_traceback,
+            'task_id': task_id,
+            'session_id': session_id,
+            'model_name': model_name
+        }
+        task_storage.update_task_status(task_id, 'failure', error_message=error_msg, result_data=error_data)
         
         # Re-raise the exception so Huey can handle retries
         raise
 
-@task(timeout=300, retries=2, retry_delay=1)
+@task(timeout=300, retries=2, retry_delay=3)
 def model_load_task(
     task_id: str,
     session_id: str,
@@ -221,7 +274,8 @@ def model_load_task(
         pipeline = get_pipeline_instance()
         
         # Load model
-        result = pipeline.load_model(model_name)
+        logger.info(f"🔄 Loading model: {model_name or 'default'}")
+        result = run_async_in_sync(pipeline.load_model(model_name))
         
         # Prepare result data
         result_data = {
@@ -242,10 +296,22 @@ def model_load_task(
         
     except Exception as e:
         error_msg = str(e)
-        logger.error(f"❌ Model load failed for task {task_id}: {error_msg}")
+        import traceback
+        error_traceback = traceback.format_exc()
         
-        # Update task status to failure
-        task_storage.update_task_status(task_id, 'failure', error_message=error_msg)
+        logger.error(f"❌ Model load failed for task {task_id}: {error_msg}")
+        logger.error(f"❌ Full traceback: {error_traceback}")
+        
+        # Update task status to failure with detailed error info
+        error_data = {
+            'error_message': error_msg,
+            'error_type': type(e).__name__,
+            'error_traceback': error_traceback,
+            'task_id': task_id,
+            'session_id': session_id,
+            'model_name': model_name
+        }
+        task_storage.update_task_status(task_id, 'failure', error_message=error_msg, result_data=error_data)
         
         # Re-raise the exception so Huey can handle retries
         raise
@@ -412,6 +478,7 @@ def submit_generation_task(generation_params: Dict[str, Any], session_id: str) -
     
     # Submit to Huey
     huey_task = generate_image_task(task_id, session_id, generation_params)
+    # Actually queue the task by calling it (this queues it, doesn't execute immediately)
     huey_task()
     
     logger.info(f"📤 Submitted generation task {task_id} to Huey")
@@ -447,6 +514,7 @@ def submit_model_switch_task(model_name: str, session_id: str) -> str:
     
     # Submit to Huey
     huey_task = model_switch_task(task_id, session_id, model_name)
+    # Actually queue the task by calling it (this queues it, doesn't execute immediately)
     huey_task()
     
     logger.info(f"📤 Submitted model switch task {task_id} to Huey")
@@ -482,6 +550,7 @@ def submit_model_load_task(model_name: Optional[str], session_id: str) -> str:
     
     # Submit to Huey
     huey_task = model_load_task(task_id, session_id, model_name)
+    # Actually queue the task by calling it (this queues it, doesn't execute immediately)
     huey_task()
     
     logger.info(f"📤 Submitted model load task {task_id} to Huey")
@@ -516,6 +585,7 @@ def submit_cleanup_task(session_id: str) -> str:
     
     # Submit to Huey
     huey_task = cleanup_task(task_id, session_id)
+    # Actually queue the task by calling it (this queues it, doesn't execute immediately)
     huey_task()
     
     logger.info(f"📤 Submitted cleanup task {task_id} to Huey")
