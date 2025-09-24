@@ -64,7 +64,7 @@ export default function GeneratePage() {
   // Function to submit async generation task
   const submitAsyncTask = async () => {
     try {
-      setIsGenerating(true)
+      setIsGenerating(true) // Only true while submitting
       setError(null)
       setCurrentTaskId(null)
       setQueuePosition(null)
@@ -106,6 +106,9 @@ export default function GeneratePage() {
         
         toast.success(`Task submitted! Queue position: ${taskResponse.queue_position}`)
         
+        // Reset generating state - task is now submitted and can be tracked separately
+        setIsGenerating(false)
+        
         // Start polling for task status
         pollTaskStatus(taskResponse.task_id)
       } else {
@@ -138,7 +141,6 @@ export default function GeneratePage() {
         if (status.status === 'success' && status.result) {
           // Task completed successfully
           setResult(status.result)
-          setIsGenerating(false)
           toast.success('Generation completed!')
           
           // Auto-save to gallery if image data is present
@@ -157,12 +159,10 @@ export default function GeneratePage() {
         } else if (status.status === 'failure') {
           // Task failed
           setError(status.error || 'Generation failed')
-          setIsGenerating(false)
           toast.error('Generation failed')
           return // Stop polling
         } else if (status.status === 'started') {
           // Task is now processing
-          setIsGenerating(true)
           setCurrentPhase('processing')
           setProgress(10)
         }
@@ -172,13 +172,11 @@ export default function GeneratePage() {
           setTimeout(poll, pollInterval)
         } else {
           setError('Generation timeout')
-          setIsGenerating(false)
           toast.error('Generation timeout')
         }
       } catch (error) {
         console.error('Failed to poll task status:', error)
         setError('Failed to check task status')
-        setIsGenerating(false)
         toast.error('Failed to check task status')
       }
     }
