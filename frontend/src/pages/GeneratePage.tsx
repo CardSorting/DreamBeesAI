@@ -43,6 +43,7 @@ export default function GeneratePage() {
   const [startTime, setStartTime] = useState<number | null>(null)
   const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
   const [queueStats, setQueueStats] = useState<{active_tasks: number, pending_tasks: number, total_queued: number} | null>(null)
+  const [submittedTasks, setSubmittedTasks] = useState<string[]>([])
 
 
   // Helper function to format time remaining
@@ -61,18 +62,22 @@ export default function GeneratePage() {
   // Function to generate image using async task submission
   const generateImageAsync = async () => {
     try {
-      setIsGenerating(true)
-      setError(null)
-      setResult(null)
-      
-      // Reset progress states and start timer
-      setProgress(0)
-      setCurrentStep('')
-      setCurrentPhase('')
-      setTotalSteps(0)
-      setCompletedSteps(0)
-      setElapsedTime(0)
-      setStartTime(Date.now())
+      // Only set generating state for UI feedback, but allow multiple submissions
+      const wasGenerating = isGenerating
+      if (!wasGenerating) {
+        setIsGenerating(true)
+        setError(null)
+        setResult(null)
+        
+        // Reset progress states and start timer
+        setProgress(0)
+        setCurrentStep('')
+        setCurrentPhase('')
+        setTotalSteps(0)
+        setCompletedSteps(0)
+        setElapsedTime(0)
+        setStartTime(Date.now())
+      }
       
       // Submit task asynchronously (non-blocking)
       const taskResponse = await DreamFastAPI.submitGenerationTask({
@@ -95,14 +100,17 @@ export default function GeneratePage() {
       
       const taskId = taskResponse.task_id
       setCurrentTaskId(taskId)
+      setSubmittedTasks(prev => [...prev, taskId])
       console.log(`Task submitted with ID: ${taskId}`)
       toast.success('Generation task submitted! Processing in background...')
       
       // Update queue stats
       await updateQueueStats()
       
-      // Start polling for task completion
-      await pollTaskStatus(taskId)
+      // Only start polling if this is the first task or if no task is currently being tracked
+      if (!wasGenerating) {
+        await pollTaskStatus(taskId)
+      }
       
     } catch (error) {
       console.error('Failed to submit task:', error)
@@ -129,6 +137,13 @@ export default function GeneratePage() {
         
         if (status.message) {
           setCurrentStep(status.message)
+        }
+        
+        // Set current phase based on task state
+        if (status.state === 'STARTED') {
+          setCurrentPhase('processing')
+        } else if (status.state === 'PENDING') {
+          setCurrentPhase('')
         }
         
         // Check if task is complete
@@ -161,7 +176,7 @@ export default function GeneratePage() {
           setIsGenerating(false)
           setProgress(100)
           setCurrentStep('Generation completed')
-          setCurrentPhase('')
+          setCurrentPhase('complete')
           setTotalSteps(0)
           setCompletedSteps(0)
           setElapsedTime(0)
@@ -467,6 +482,7 @@ export default function GeneratePage() {
     setIsGenerating(false)
     setStartTime(null)
     setCurrentTaskId(null)
+    setSubmittedTasks([])
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -785,7 +801,7 @@ export default function GeneratePage() {
                   {isGenerating ? (
                     <>
                       <Palette className="h-5 w-5 mr-2 animate-pulse" />
-                      {queueStats && queueStats.pending_tasks > 0 ? 'Add to Queue' : 'Creating Your Artwork...'}
+                      {submittedTasks.length > 1 ? 'Add to Queue' : 'Task Submitted'}
                     </>
                   ) : (
                     <>
@@ -796,9 +812,9 @@ export default function GeneratePage() {
                 </button>
                 {isGenerating && (
                   <div className="text-center text-sm text-gray-600 mt-2">
-                    {queueStats && queueStats.pending_tasks > 0 
+                    {submittedTasks.length > 1 
                       ? 'Your task has been queued! You can submit more tasks while waiting.' 
-                      : 'Please wait while we create your masterpiece! 🎨'
+                      : 'Task submitted successfully! Processing in background...'
                     }
                   </div>
                 )}
@@ -815,18 +831,36 @@ export default function GeneratePage() {
                   </h3>
                 </div>
                 <div className="card-body">
-                  {currentTaskId && (
+                  {submittedTasks.length > 0 && (
                     <div className="mb-4 p-3 bg-blue-50 rounded-lg">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-blue-800">
-                          Current Task ID:
+                          Submitted Tasks:
                         </span>
                         <span className="text-xs font-mono text-blue-600">
-                          {currentTaskId.substring(0, 8)}...
+                          {submittedTasks.length} total
                         </span>
                       </div>
-                      <div className="mt-1 text-xs text-blue-600">
-                        {isGenerating ? 'Processing...' : 'Completed'}
+                      <div className="mt-2 space-y-1">
+                        {submittedTasks.slice(-3).map((taskId) => (
+                          <div key={taskId} className="flex items-center justify-between text-xs">
+                            <span className="font-mono text-blue-600">
+                              {taskId.substring(0, 8)}...
+                            </span>
+                            <span className={`px-2 py-1 rounded text-xs ${
+                              taskId === currentTaskId 
+                                ? 'bg-green-100 text-green-800' 
+                                : 'bg-gray-100 text-gray-600'
+                            }`}>
+                              {taskId === currentTaskId ? 'Active' : 'Queued'}
+                            </span>
+                          </div>
+                        ))}
+                        {submittedTasks.length > 3 && (
+                          <div className="text-xs text-blue-600 text-center">
+                            ... and {submittedTasks.length - 3} more
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -857,8 +891,8 @@ export default function GeneratePage() {
               </div>
             )}
 
-            {/* Enhanced Progress with Friendly Experience */}
-            {(isGenerating || currentPhase === 'complete') && (
+            {/* Enhanced Progress with Friendly Experience - Only show when actually processing */}
+            {(isGenerating && (currentPhase === 'initializing' || currentPhase === 'processing' || currentPhase === 'finalizing' || currentPhase === 'complete' || currentPhase === 'error')) && (
               <div className="card border-2 border-gradient-to-r from-purple-200 to-pink-200 shadow-lg">
                 <div className="card-body">
                   <div className="space-y-8">
