@@ -49,6 +49,10 @@ class Task:
     def __post_init__(self):
         if self.created_at is None:
             self.created_at = datetime.utcnow()
+    
+    def __lt__(self, other):
+        """Enable priority queue comparison."""
+        return self.priority < other.priority
 
 class NativeTaskQueue:
     """Simple native task queue using Python's queue.Queue."""
@@ -129,6 +133,16 @@ class NativeTaskQueue:
             timeout=timeout,
             priority=priority
         )
+        
+        # Create task record in storage
+        task_record = InMemoryTaskRecord(
+            task_id=task_id,
+            session_id=session_id,
+            task_type=task_type,
+            status='pending',
+            request_data={'args': args, 'kwargs': kwargs}
+        )
+        task_storage.create_task_record(task_record)
         
         # Add to priority queue (lower priority number = higher priority)
         self._queue.put((priority, task))
