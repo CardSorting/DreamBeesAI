@@ -350,6 +350,17 @@ export class DreamFastAPI {
     const response = await api.get<PreferenceResponse>(`/session/${sessionId}/preferences/${key}`)
     return response.data
   }
+
+  // Gallery Methods
+  static async getImageMetadata(filename: string): Promise<{ success: boolean; record?: any; error?: string }> {
+    try {
+      const response = await api.get(`/gallery/image/${filename}/metadata`)
+      return response.data
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to load image metadata'
+      return { success: false, error: errorMessage }
+    }
+  }
 }
 
 export default DreamFastAPI

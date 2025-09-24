@@ -536,7 +536,7 @@ async def get_status(pipeline: ProductionDiffusionPipeline = Depends(get_pipelin
         raise HTTPException(status_code=500, detail=f"Failed to get status: {str(e)}")
 
 @app.post("/save-image", response_model=SaveImageResponse)
-async def save_image(request: SaveImageRequest):
+async def save_image(request: SaveImageRequest, session_id: str = Depends(get_current_session)):
     """Save a base64 encoded image to the public directory."""
     try:
         # Ensure the generated directory exists
@@ -554,6 +554,14 @@ async def save_image(request: SaveImageRequest):
         
         # Create public URL
         public_url = f"/public/generated/{request.filename}"
+        
+        # Update the most recent generation record for this session to point to this image
+        try:
+            from database import update_generation_image_path
+            await update_generation_image_path(session_id, public_url)
+            logger.info(f"Updated generation record for session {session_id} with image path: {public_url}")
+        except Exception as e:
+            logger.warning(f"Failed to update generation record: {e}")
         
         logger.info(f"Image saved to: {file_path}")
         
@@ -768,6 +776,43 @@ async def get_gallery_images():
         
     except Exception as e:
         logger.error(f"Failed to get gallery images: {e}")
+        return {"success": False, "error": str(e)}
+
+@app.get("/gallery/image/{filename}/metadata")
+async def get_image_metadata(filename: str, session_id: str = Depends(get_current_session)):
+    """Get generation metadata for a specific image."""
+    try:
+        from database import get_generation_by_image_path
+        
+        # Try to find generation record by image path
+        image_path = f"/public/generated/{filename}"
+        record = await get_generation_by_image_path(session_id, image_path)
+        
+        if record:
+            return {
+                "success": True,
+                "record": {
+                    "id": record.id,
+                    "prompt": record.prompt,
+                    "negative_prompt": record.negative_prompt,
+                    "width": record.width,
+                    "height": record.height,
+                    "num_inference_steps": record.num_inference_steps,
+                    "guidance_scale": record.guidance_scale,
+                    "seed": record.seed,
+                    "scheduler": record.scheduler,
+                    "model_name": record.model_name,
+                    "lora_scale": record.lora_scale,
+                    "image_path": record.image_path,
+                    "metadata": record.generation_metadata,
+                    "created_at": record.created_at.isoformat()
+                }
+            }
+        else:
+            return {"success": False, "error": "Generation record not found for this image"}
+            
+    except Exception as e:
+        logger.error(f"Failed to get image metadata for {filename}: {e}")
         return {"success": False, "error": str(e)}
 
 @app.post("/cleanup")

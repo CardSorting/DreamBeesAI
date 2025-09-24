@@ -421,6 +421,83 @@ async def get_generation_history(session_id: str, limit: int = 50) -> List[Gener
             
             return records
 
+async def update_generation_image_path(session_id: str, image_path: str) -> bool:
+    """Update the most recent generation record's image path for a session."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        # Find the most recent generation record without an image_path
+        async with db.execute("""
+            SELECT id FROM generation_history
+            WHERE session_id = ? AND (image_path IS NULL OR image_path = '')
+            ORDER BY created_at DESC
+            LIMIT 1
+        """, (session_id,)) as cursor:
+            row = await cursor.fetchone()
+            
+            if row:
+                # Update the record with the new image path
+                await db.execute("""
+                    UPDATE generation_history
+                    SET image_path = ?
+                    WHERE id = ?
+                """, (image_path, row[0]))
+                await db.commit()
+                return True
+            else:
+                # If no record without image_path found, update the most recent one
+                async with db.execute("""
+                    SELECT id FROM generation_history
+                    WHERE session_id = ?
+                    ORDER BY created_at DESC
+                    LIMIT 1
+                """, (session_id,)) as cursor:
+                    row = await cursor.fetchone()
+                    
+                    if row:
+                        await db.execute("""
+                            UPDATE generation_history
+                            SET image_path = ?
+                            WHERE id = ?
+                        """, (image_path, row[0]))
+                        await db.commit()
+                        return True
+                
+                return False
+
+async def get_generation_by_image_path(session_id: str, image_path: str) -> Optional[GenerationRecord]:
+    """Get generation record by image path."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT id, session_id, prompt, negative_prompt, width, height,
+                   num_inference_steps, guidance_scale, seed, scheduler,
+                   model_name, lora_scale, image_path, generation_metadata, created_at
+            FROM generation_history
+            WHERE session_id = ? AND image_path = ?
+            ORDER BY created_at DESC
+            LIMIT 1
+        """, (session_id, image_path)) as cursor:
+            row = await cursor.fetchone()
+            
+            if row:
+                return GenerationRecord(
+                    id=row[0],
+                    session_id=row[1],
+                    prompt=row[2],
+                    negative_prompt=row[3],
+                    width=row[4],
+                    height=row[5],
+                    num_inference_steps=row[6],
+                    guidance_scale=row[7],
+                    seed=row[8],
+                    scheduler=row[9],
+                    model_name=row[10],
+                    lora_scale=row[11],
+                    image_path=row[12],
+                    generation_metadata=json.loads(row[13]) if row[13] else None,
+                    created_at=datetime.fromisoformat(row[14])
+                )
+            
+            return None
+
 # User Preferences Functions
 async def set_user_preference(session_id: str, key: str, value: str) -> bool:
     """Set a user preference."""

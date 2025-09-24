@@ -60,6 +60,17 @@ export default function ImageDetailPage() {
     setError(null)
     
     try {
+      // First, try to get metadata directly by filename
+      const metadataResult = await DreamFastAPI.getImageMetadata(filename)
+      
+      if (metadataResult.success && metadataResult.record) {
+        setGenerationRecord(metadataResult.record)
+        console.log(`✅ Found generation record for ${filename} via metadata endpoint`)
+        setLoading(false)
+        return
+      }
+
+      // Fallback: Get session history and find the record for this image
       const sessionId = sessionManager.getSessionId()
       if (!sessionId) {
         setError('No active session found')
@@ -67,12 +78,11 @@ export default function ImageDetailPage() {
         return
       }
 
-      // Get session history and find the record for this image
       const result = await DreamFastAPI.getSessionHistory(sessionId, 1000) // Get more records to find the image
       
       if (result.success && result.history) {
         // Find the record that matches this image filename
-        const record = result.history.find(item => {
+        let record = result.history.find(item => {
           if (item.image_path) {
             const pathFilename = item.image_path.split('/').pop()
             return pathFilename === filename
@@ -80,9 +90,32 @@ export default function ImageDetailPage() {
           return false
         })
 
+        // If no exact match found, try to find a record with a similar filename pattern
+        if (!record) {
+          record = result.history.find(item => {
+            if (item.image_path) {
+              const pathFilename = item.image_path.split('/').pop()
+              // Check if filenames are similar (same timestamp or similar pattern)
+              const filenameBase = filename.replace(/\.png$/, '')
+              const pathFilenameBase = pathFilename?.replace(/\.png$/, '') || ''
+              
+              // Try to match by timestamp or similar pattern
+              return pathFilenameBase.includes(filenameBase.slice(-8)) || 
+                     filenameBase.includes(pathFilenameBase.slice(-8)) ||
+                     pathFilename === filename
+            }
+            return false
+          })
+        }
+
+        // If still no match, try to find the most recent record without an image_path
+        if (!record) {
+          record = result.history.find(item => !item.image_path || item.image_path === '')
+        }
+
         if (record) {
           setGenerationRecord(record)
-          console.log(`✅ Found generation record for ${filename}`)
+          console.log(`✅ Found generation record for ${filename} via session history`)
         } else {
           setError('Generation record not found for this image')
         }
