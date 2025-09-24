@@ -196,12 +196,13 @@ class SimpleTaskExecutor:
     def get_queue_stats(self) -> Dict[str, Any]:
         """Get queue statistics."""
         stats = task_storage.get_queue_stats()
+        by_status = stats.get('by_status', {})
         return {
-            'active': stats.get('started', 0),
-            'pending': stats.get('pending', 0),
+            'active': by_status.get('started', 0),
+            'pending': by_status.get('pending', 0),
             'scheduled': 0,
             'reserved': 0,
-            'total_queued': stats.get('pending', 0) + stats.get('started', 0)
+            'total_queued': by_status.get('pending', 0) + by_status.get('started', 0)
         }
 
 # Global instance

@@ -59,7 +59,7 @@ export default function GeneratePage() {
   // Helper function removed - using OpenAI-compatible synchronous API
 
   // Function to generate image using async task submission
-  const generateImage = async () => {
+  const generateImageAsync = async () => {
     try {
       setIsGenerating(true)
       setError(null)
@@ -395,7 +395,7 @@ export default function GeneratePage() {
   }
 
 
-  // Generate image
+  // Generate image using async task submission
   const handleGenerate = async () => {
     if (!formData.prompt.trim()) {
       toast.error('Please enter a prompt')
@@ -406,8 +406,8 @@ export default function GeneratePage() {
       // Save form data as preferences
       await saveFormDataAsPreferences()
       
-      // Use async task submission instead of streaming
-      await generateImage()
+      // Use async task submission (non-blocking)
+      await generateImageAsync()
       
     } catch (error) {
       console.error('Generation failed:', error)
