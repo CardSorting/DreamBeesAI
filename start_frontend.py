@@ -79,6 +79,28 @@ def main():
     print("🎨 DreamFast Frontend Startup")
     print("=" * 40)
     
+    # Run port cleanup first to avoid conflicts
+    print("🧹 Running port cleanup to avoid conflicts...")
+    try:
+        import subprocess
+        cleanup_result = subprocess.run(
+            [sys.executable, 'cleanup_ports.py', '--force', '--ports', '3000'],
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        if cleanup_result.returncode == 0:
+            print("✅ Port cleanup completed successfully")
+        else:
+            print(f"⚠️  Port cleanup had issues: {cleanup_result.stderr}")
+    except subprocess.TimeoutExpired:
+        print("⚠️  Port cleanup timed out, continuing anyway")
+    except Exception as e:
+        print(f"⚠️  Port cleanup failed: {e}, continuing anyway")
+    
+    # Wait for processes to fully terminate
+    time.sleep(2)
+    
     # Check if we're in the right directory
     if not Path('frontend').exists():
         print("❌ Frontend directory not found. Please run this script from the project root.")

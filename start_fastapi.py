@@ -28,6 +28,28 @@ logger = logging.getLogger(__name__)
 
 def main():
     """Main startup function."""
+    # Run port cleanup first to avoid conflicts
+    logger.info("🧹 Running port cleanup to avoid conflicts...")
+    try:
+        import subprocess
+        cleanup_result = subprocess.run(
+            [sys.executable, 'cleanup_ports.py', '--force', '--ports', '8000', '8001'],
+            capture_output=True,
+            text=True,
+            timeout=30
+        )
+        if cleanup_result.returncode == 0:
+            logger.info("✅ Port cleanup completed successfully")
+        else:
+            logger.warning(f"⚠️  Port cleanup had issues: {cleanup_result.stderr}")
+    except subprocess.TimeoutExpired:
+        logger.warning("⚠️  Port cleanup timed out, continuing anyway")
+    except Exception as e:
+        logger.warning(f"⚠️  Port cleanup failed: {e}, continuing anyway")
+    
+    # Wait for processes to fully terminate
+    time.sleep(2)
+    
     parser = argparse.ArgumentParser(
         description="DreamFast Diffusion FastAPI Backend",
         formatter_class=argparse.RawDescriptionHelpFormatter,

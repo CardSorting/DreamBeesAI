@@ -160,24 +160,34 @@ class FullStackManager:
             return True
 
     def start_backend(self):
-        """Start the FastAPI backend."""
-        print("🚀 Starting FastAPI backend...")
+        """Start the FastAPI backend with optimized task queue."""
+        print("🚀 Starting FastAPI backend with optimized task queue...")
         try:
+            # Use the native startup script that includes the queue
             self.backend_process = subprocess.Popen(
-                [sys.executable, 'start_fastapi.py'],
+                [sys.executable, 'start_native.py'],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 universal_newlines=True,
                 bufsize=1
             )
             
-            # Wait a moment to see if backend starts successfully
-            time.sleep(3)
+            # Wait longer for backend to start (queue initialization takes time)
+            time.sleep(8)
             if self.backend_process.poll() is None:
-                print("✅ FastAPI backend started on http://localhost:8000")
+                print("✅ FastAPI backend with optimized task queue started on http://localhost:8000")
                 return True
             else:
                 print("❌ FastAPI backend failed to start")
+                # Try to get error output
+                try:
+                    stdout, stderr = self.backend_process.communicate(timeout=1)
+                    if stdout:
+                        print(f"Backend stdout: {stdout[-500:]}")  # Last 500 chars
+                    if stderr:
+                        print(f"Backend stderr: {stderr[-500:]}")  # Last 500 chars
+                except:
+                    pass
                 return False
         except Exception as e:
             print(f"❌ Failed to start backend: {e}")
@@ -187,6 +197,26 @@ class FullStackManager:
         """Start the React frontend."""
         print("🎨 Starting React frontend...")
         try:
+            # Ensure we're in the right directory and dependencies are installed
+            frontend_dir = Path('frontend')
+            if not frontend_dir.exists():
+                print("❌ Frontend directory not found")
+                return False
+            
+            # Check if node_modules exists, if not install dependencies
+            if not (frontend_dir / 'node_modules').exists():
+                print("📦 Installing frontend dependencies...")
+                install_result = subprocess.run(
+                    ['npm', 'install'],
+                    cwd='frontend',
+                    capture_output=True,
+                    text=True
+                )
+                if install_result.returncode != 0:
+                    print(f"❌ Failed to install dependencies: {install_result.stderr}")
+                    return False
+                print("✅ Frontend dependencies installed")
+            
             self.frontend_process = subprocess.Popen(
                 ['npm', 'run', 'dev'],
                 cwd='frontend',
@@ -196,13 +226,22 @@ class FullStackManager:
                 bufsize=1
             )
             
-            # Wait a moment to see if frontend starts successfully
-            time.sleep(5)
+            # Wait longer for frontend to start
+            time.sleep(8)
             if self.frontend_process.poll() is None:
                 print("✅ React frontend started on http://localhost:3000")
                 return True
             else:
                 print("❌ React frontend failed to start")
+                # Try to get error output
+                try:
+                    stdout, stderr = self.frontend_process.communicate(timeout=1)
+                    if stdout:
+                        print(f"Frontend stdout: {stdout[-500:]}")  # Last 500 chars
+                    if stderr:
+                        print(f"Frontend stderr: {stderr[-500:]}")  # Last 500 chars
+                except:
+                    pass
                 return False
         except Exception as e:
             print(f"❌ Failed to start frontend: {e}")
@@ -265,16 +304,26 @@ class FullStackManager:
         if not self.check_prerequisites():
             sys.exit(1)
         
-        # Check for existing processes and handle collisions
-        if not self.kill_existing_processes(force=force):
-            if not force:
-                print("\n💡 To enable automatic termination of existing processes, run:")
-                print("   python start_fullstack.py")
-                sys.exit(1)
+        # Always run port cleanup first to avoid conflicts
+        print("🧹 Running port cleanup to avoid conflicts...")
+        try:
+            cleanup_result = subprocess.run(
+                [sys.executable, 'cleanup_ports.py', '--force', '--ports', '8000', '3000', '8001'],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            if cleanup_result.returncode == 0:
+                print("✅ Port cleanup completed successfully")
+            else:
+                print(f"⚠️  Port cleanup had issues: {cleanup_result.stderr}")
+        except subprocess.TimeoutExpired:
+            print("⚠️  Port cleanup timed out, continuing anyway")
+        except Exception as e:
+            print(f"⚠️  Port cleanup failed: {e}, continuing anyway")
         
         # Wait a moment for processes to fully terminate
-        if force:
-            time.sleep(2)
+        time.sleep(3)
         
         # Install frontend dependencies
         if not self.install_frontend_dependencies():
