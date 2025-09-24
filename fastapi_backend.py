@@ -48,10 +48,10 @@ from production_pipeline import ProductionDiffusionPipeline, list_available_mode
 from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
-# Import native task queue system
-from native_task_queue import (
-    start_task_queue, 
-    stop_task_queue, 
+# Import optimized task queue system
+from optimized_native_task_queue import (
+    start_optimized_task_queue, 
+    stop_optimized_task_queue, 
     get_queue_stats, 
     clear_queue,
     submit_generation_task, 
@@ -1628,7 +1628,7 @@ async def startup_event():
     
     # Start native task queue
     try:
-        start_task_queue()
+        start_optimized_task_queue()
         logger.info("✅ Native task queue initialized")
     except Exception as e:
         logger.error(f"❌ Failed to initialize native task queue: {e}")
@@ -1653,7 +1653,7 @@ async def shutdown_event():
     
     # Stop native task queue
     try:
-        stop_task_queue()
+        stop_optimized_task_queue()
         logger.info("✅ Native task queue stopped")
     except Exception as e:
         logger.error(f"❌ Failed to stop native task queue: {e}")

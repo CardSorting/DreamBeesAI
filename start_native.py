@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 from fastapi_backend import app
-from native_task_queue import start_task_queue, stop_task_queue
+from optimized_native_task_queue import start_optimized_task_queue, stop_optimized_task_queue
 import uvicorn
 
 # Set up logging
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 def signal_handler(signum, frame):
     """Handle shutdown signals."""
     logger.info(f"🛑 Received signal {signum}, shutting down...")
-    stop_task_queue()
+    stop_optimized_task_queue()
     sys.exit(0)
 
 def main():
@@ -44,7 +44,7 @@ def main():
     
     try:
         # Start the task queue
-        start_task_queue()
+        start_optimized_task_queue()
         logger.info("✅ Native task queue started")
         
         # Start the FastAPI server
@@ -67,7 +67,7 @@ def main():
     finally:
         # Clean up
         try:
-            stop_task_queue()
+            stop_optimized_task_queue()
             logger.info("✅ Native task queue stopped")
         except Exception as e:
             logger.error(f"❌ Error stopping task queue: {e}")
