@@ -1,0 +1,506 @@
+#!/usr/bin/env python3
+"""
+Database Configuration and Schema for DreamFast
+==============================================
+
+This module provides:
+- Drizzle ORM configuration with SQLite
+- Database schema definitions for session persistence
+- Database connection and migration utilities
+"""
+
+import asyncio
+import logging
+from pathlib import Path
+from typing import Optional, Dict, Any, List
+from datetime import datetime, timedelta
+import json
+
+from drizzle_orm import Drizzle
+from drizzle_orm.sqlite import SQLiteDatabase
+from drizzle_orm.sqlite.schema import SQLiteTable, text
+from drizzle_orm.sqlite.schema import integer, text as sqlite_text, real, blob
+from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.orm import sessionmaker
+import aiosqlite
+
+# Set up logging
+logger = logging.getLogger(__name__)
+
+# Database configuration
+DATABASE_PATH = Path(__file__).parent / "dreamfast.db"
+DATABASE_URL = f"sqlite+aiosqlite:///{DATABASE_PATH}"
+
+# Global database instance
+drizzle_db: Optional[Drizzle] = None
+async_session: Optional[AsyncSession] = None
+
+# Database Schema Definitions
+class UserSessions(SQLiteTable):
+    """User session storage table."""
+    __tablename__ = "user_sessions"
+    
+    id = integer("id").primary_key().autoincrement()
+    session_id = sqlite_text("session_id").not_null().unique()
+    user_data = sqlite_text("user_data")  # JSON string
+    created_at = sqlite_text("created_at").not_null()
+    updated_at = sqlite_text("updated_at").not_null()
+    expires_at = sqlite_text("expires_at").not_null()
+    is_active = integer("is_active").not_null().default(1)  # 1 for active, 0 for inactive
+
+class GenerationHistory(SQLiteTable):
+    """Image generation history table."""
+    __tablename__ = "generation_history"
+    
+    id = integer("id").primary_key().autoincrement()
+    session_id = sqlite_text("session_id").not_null()
+    prompt = sqlite_text("prompt").not_null()
+    negative_prompt = sqlite_text("negative_prompt")
+    width = integer("width").not_null()
+    height = integer("height").not_null()
+    num_inference_steps = integer("num_inference_steps").not_null()
+    guidance_scale = real("guidance_scale").not_null()
+    seed = integer("seed")
+    scheduler = sqlite_text("scheduler").not_null()
+    model_name = sqlite_text("model_name")
+    lora_scale = real("lora_scale")
+    image_path = sqlite_text("image_path")  # Path to saved image
+    metadata = sqlite_text("metadata")  # JSON string with generation metadata
+    created_at = sqlite_text("created_at").not_null()
+
+class UserPreferences(SQLiteTable):
+    """User preferences and settings table."""
+    __tablename__ = "user_preferences"
+    
+    id = integer("id").primary_key().autoincrement()
+    session_id = sqlite_text("session_id").not_null()
+    preference_key = sqlite_text("preference_key").not_null()
+    preference_value = sqlite_text("preference_value").not_null()
+    created_at = sqlite_text("created_at").not_null()
+    updated_at = sqlite_text("updated_at").not_null()
+
+# Database Models (Pydantic)
+from pydantic import BaseModel
+from typing import Optional, Dict, Any
+
+class SessionData(BaseModel):
+    """Session data model."""
+    session_id: str
+    user_data: Optional[Dict[str, Any]] = None
+    created_at: datetime
+    updated_at: datetime
+    expires_at: datetime
+    is_active: bool = True
+
+class GenerationRecord(BaseModel):
+    """Generation history record model."""
+    id: Optional[int] = None
+    session_id: str
+    prompt: str
+    negative_prompt: Optional[str] = None
+    width: int
+    height: int
+    num_inference_steps: int
+    guidance_scale: float
+    seed: Optional[int] = None
+    scheduler: str
+    model_name: Optional[str] = None
+    lora_scale: Optional[float] = None
+    image_path: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+    created_at: datetime
+
+class UserPreference(BaseModel):
+    """User preference model."""
+    id: Optional[int] = None
+    session_id: str
+    preference_key: str
+    preference_value: str
+    created_at: datetime
+    updated_at: datetime
+
+# Database Operations
+class DatabaseManager:
+    """Database manager for handling all database operations."""
+    
+    def __init__(self):
+        self.db: Optional[Drizzle] = None
+        self.engine = None
+        self.session_factory = None
+    
+    async def initialize(self):
+        """Initialize database connection and create tables."""
+        try:
+            # Create database directory if it doesn't exist
+            DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            
+            # Create async engine
+            self.engine = create_async_engine(
+                DATABASE_URL,
+                echo=False,  # Set to True for SQL debugging
+                future=True
+            )
+            
+            # Create session factory
+            self.session_factory = sessionmaker(
+                self.engine,
+                class_=AsyncSession,
+                expire_on_commit=False
+            )
+            
+            # Initialize Drizzle
+            self.db = Drizzle(self.engine)
+            
+            # Create tables
+            await self.create_tables()
+            
+            logger.info(f"✅ Database initialized successfully at {DATABASE_PATH}")
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to initialize database: {e}")
+            raise
+    
+    async def create_tables(self):
+        """Create database tables if they don't exist."""
+        try:
+            # Create tables using raw SQL for better control
+            async with aiosqlite.connect(DATABASE_PATH) as db:
+                # User Sessions table
+                await db.execute("""
+                    CREATE TABLE IF NOT EXISTS user_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL UNIQUE,
+                        user_data TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        expires_at TEXT NOT NULL,
+                        is_active INTEGER NOT NULL DEFAULT 1
+                    )
+                """)
+                
+                # Generation History table
+                await db.execute("""
+                    CREATE TABLE IF NOT EXISTS generation_history (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        prompt TEXT NOT NULL,
+                        negative_prompt TEXT,
+                        width INTEGER NOT NULL,
+                        height INTEGER NOT NULL,
+                        num_inference_steps INTEGER NOT NULL,
+                        guidance_scale REAL NOT NULL,
+                        seed INTEGER,
+                        scheduler TEXT NOT NULL,
+                        model_name TEXT,
+                        lora_scale REAL,
+                        image_path TEXT,
+                        metadata TEXT,
+                        created_at TEXT NOT NULL
+                    )
+                """)
+                
+                # User Preferences table
+                await db.execute("""
+                    CREATE TABLE IF NOT EXISTS user_preferences (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        session_id TEXT NOT NULL,
+                        preference_key TEXT NOT NULL,
+                        preference_value TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )
+                """)
+                
+                # Create indexes for better performance
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_session_id ON user_sessions(session_id)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON user_sessions(expires_at)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_session_id ON generation_history(session_id)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_created_at ON generation_history(created_at)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_preferences_session_id ON user_preferences(session_id)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_preferences_key ON user_preferences(preference_key)")
+                
+                await db.commit()
+                
+            logger.info("✅ Database tables created successfully")
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to create database tables: {e}")
+            raise
+    
+    async def close(self):
+        """Close database connections."""
+        if self.engine:
+            await self.engine.dispose()
+            logger.info("✅ Database connections closed")
+
+# Global database manager instance
+db_manager = DatabaseManager()
+
+# Session Management Functions
+async def create_session(session_id: str, user_data: Optional[Dict[str, Any]] = None, 
+                        expires_hours: int = 24) -> SessionData:
+    """Create a new user session."""
+    now = datetime.utcnow()
+    expires_at = now + timedelta(hours=expires_hours)
+    
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        await db.execute("""
+            INSERT INTO user_sessions (session_id, user_data, created_at, updated_at, expires_at, is_active)
+            VALUES (?, ?, ?, ?, ?, ?)
+        """, (
+            session_id,
+            json.dumps(user_data) if user_data else None,
+            now.isoformat(),
+            now.isoformat(),
+            expires_at.isoformat(),
+            1
+        ))
+        await db.commit()
+    
+    return SessionData(
+        session_id=session_id,
+        user_data=user_data,
+        created_at=now,
+        updated_at=now,
+        expires_at=expires_at,
+        is_active=True
+    )
+
+async def get_session(session_id: str) -> Optional[SessionData]:
+    """Get session data by session ID."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT session_id, user_data, created_at, updated_at, expires_at, is_active
+            FROM user_sessions
+            WHERE session_id = ? AND is_active = 1
+        """, (session_id,)) as cursor:
+            row = await cursor.fetchone()
+            
+            if not row:
+                return None
+            
+            return SessionData(
+                session_id=row[0],
+                user_data=json.loads(row[1]) if row[1] else None,
+                created_at=datetime.fromisoformat(row[2]),
+                updated_at=datetime.fromisoformat(row[3]),
+                expires_at=datetime.fromisoformat(row[4]),
+                is_active=bool(row[5])
+            )
+
+async def update_session(session_id: str, user_data: Optional[Dict[str, Any]] = None,
+                        extend_expiry: bool = True) -> bool:
+    """Update session data and optionally extend expiry."""
+    now = datetime.utcnow()
+    
+    # Calculate new expiry time
+    expires_at = now + timedelta(hours=24) if extend_expiry else None
+    
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        if expires_at:
+            await db.execute("""
+                UPDATE user_sessions
+                SET user_data = ?, updated_at = ?, expires_at = ?
+                WHERE session_id = ? AND is_active = 1
+            """, (
+                json.dumps(user_data) if user_data else None,
+                now.isoformat(),
+                expires_at.isoformat(),
+                session_id
+            ))
+        else:
+            await db.execute("""
+                UPDATE user_sessions
+                SET user_data = ?, updated_at = ?
+                WHERE session_id = ? AND is_active = 1
+            """, (
+                json.dumps(user_data) if user_data else None,
+                now.isoformat(),
+                session_id
+            ))
+        
+        await db.commit()
+        return True
+
+async def delete_session(session_id: str) -> bool:
+    """Delete a session (soft delete by setting is_active = 0)."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        await db.execute("""
+            UPDATE user_sessions
+            SET is_active = 0, updated_at = ?
+            WHERE session_id = ?
+        """, (datetime.utcnow().isoformat(), session_id))
+        await db.commit()
+        return True
+
+async def cleanup_expired_sessions() -> int:
+    """Clean up expired sessions."""
+    now = datetime.utcnow()
+    
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        await db.execute("""
+            UPDATE user_sessions
+            SET is_active = 0, updated_at = ?
+            WHERE expires_at < ? AND is_active = 1
+        """, (now.isoformat(), now.isoformat()))
+        
+        await db.commit()
+        
+        # Get count of cleaned up sessions
+        async with db.execute("""
+            SELECT changes()
+        """) as cursor:
+            count = (await cursor.fetchone())[0]
+    
+    logger.info(f"🧹 Cleaned up {count} expired sessions")
+    return count
+
+# Generation History Functions
+async def save_generation_record(record: GenerationRecord) -> int:
+    """Save a generation record to the database."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        cursor = await db.execute("""
+            INSERT INTO generation_history (
+                session_id, prompt, negative_prompt, width, height,
+                num_inference_steps, guidance_scale, seed, scheduler,
+                model_name, lora_scale, image_path, metadata, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            record.session_id,
+            record.prompt,
+            record.negative_prompt,
+            record.width,
+            record.height,
+            record.num_inference_steps,
+            record.guidance_scale,
+            record.seed,
+            record.scheduler,
+            record.model_name,
+            record.lora_scale,
+            record.image_path,
+            json.dumps(record.metadata) if record.metadata else None,
+            record.created_at.isoformat()
+        ))
+        
+        await db.commit()
+        return cursor.lastrowid
+
+async def get_generation_history(session_id: str, limit: int = 50) -> List[GenerationRecord]:
+    """Get generation history for a session."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT id, session_id, prompt, negative_prompt, width, height,
+                   num_inference_steps, guidance_scale, seed, scheduler,
+                   model_name, lora_scale, image_path, metadata, created_at
+            FROM generation_history
+            WHERE session_id = ?
+            ORDER BY created_at DESC
+            LIMIT ?
+        """, (session_id, limit)) as cursor:
+            rows = await cursor.fetchall()
+            
+            records = []
+            for row in rows:
+                records.append(GenerationRecord(
+                    id=row[0],
+                    session_id=row[1],
+                    prompt=row[2],
+                    negative_prompt=row[3],
+                    width=row[4],
+                    height=row[5],
+                    num_inference_steps=row[6],
+                    guidance_scale=row[7],
+                    seed=row[8],
+                    scheduler=row[9],
+                    model_name=row[10],
+                    lora_scale=row[11],
+                    image_path=row[12],
+                    metadata=json.loads(row[13]) if row[13] else None,
+                    created_at=datetime.fromisoformat(row[14])
+                ))
+            
+            return records
+
+# User Preferences Functions
+async def set_user_preference(session_id: str, key: str, value: str) -> bool:
+    """Set a user preference."""
+    now = datetime.utcnow()
+    
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        # Check if preference exists
+        async with db.execute("""
+            SELECT id FROM user_preferences
+            WHERE session_id = ? AND preference_key = ?
+        """, (session_id, key)) as cursor:
+            existing = await cursor.fetchone()
+        
+        if existing:
+            # Update existing preference
+            await db.execute("""
+                UPDATE user_preferences
+                SET preference_value = ?, updated_at = ?
+                WHERE session_id = ? AND preference_key = ?
+            """, (value, now.isoformat(), session_id, key))
+        else:
+            # Insert new preference
+            await db.execute("""
+                INSERT INTO user_preferences (session_id, preference_key, preference_value, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+            """, (session_id, key, value, now.isoformat(), now.isoformat()))
+        
+        await db.commit()
+        return True
+
+async def get_user_preference(session_id: str, key: str) -> Optional[str]:
+    """Get a user preference value."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT preference_value FROM user_preferences
+            WHERE session_id = ? AND preference_key = ?
+        """, (session_id, key)) as cursor:
+            row = await cursor.fetchone()
+            return row[0] if row else None
+
+async def get_all_user_preferences(session_id: str) -> Dict[str, str]:
+    """Get all user preferences for a session."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        async with db.execute("""
+            SELECT preference_key, preference_value FROM user_preferences
+            WHERE session_id = ?
+        """, (session_id,)) as cursor:
+            rows = await cursor.fetchall()
+            return {row[0]: row[1] for row in rows}
+
+# Initialize database on module import
+async def initialize_database():
+    """Initialize the database connection."""
+    global drizzle_db, async_session
+    await db_manager.initialize()
+    drizzle_db = db_manager.db
+    async_session = db_manager.session_factory
+
+# Cleanup function
+async def cleanup_database():
+    """Clean up database connections."""
+    await db_manager.close()
+
+if __name__ == "__main__":
+    # Test database initialization
+    async def test_db():
+        await initialize_database()
+        print("✅ Database initialized successfully")
+        
+        # Test session creation
+        session = await create_session("test-session-123", {"test": "data"})
+        print(f"✅ Created session: {session.session_id}")
+        
+        # Test session retrieval
+        retrieved = await get_session("test-session-123")
+        print(f"✅ Retrieved session: {retrieved.user_data}")
+        
+        # Test cleanup
+        await cleanup_database()
+        print("✅ Database cleanup completed")
+    
+    asyncio.run(test_db())

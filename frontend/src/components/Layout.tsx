@@ -10,6 +10,7 @@ import {
   Wifi,
   WifiOff,
   Loader2,
+  Image as ImageIcon,
 } from 'lucide-react'
 import { DreamFastAPI } from '../services/api'
 import { SystemStatus } from '../types/api'
@@ -22,6 +23,7 @@ interface LayoutProps {
 const navigation = [
   { name: 'Home', href: '/', icon: Palette },
   { name: 'Generate', href: '/generate', icon: Zap },
+  { name: 'Gallery', href: '/gallery', icon: ImageIcon },
   { name: 'Models', href: '/models', icon: Settings },
 ]
 

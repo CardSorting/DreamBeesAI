@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp } from 'lucide-react'
+import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
+import { sessionManager } from '../services/session'
 import ModelSelector from '../components/ModelSelector'
 import LoRAModelSelector from '../components/LoRAModelSelector'
 
@@ -34,8 +35,44 @@ export default function GeneratePage() {
   const [selectedLoRA, setSelectedLoRA] = useState<LoRAModel | null>(null)
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
   const [progressInterval, setProgressInterval] = useState<number | null>(null)
+  const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null)
 
-  // Load available models
+  // Load form data from session preferences
+  const loadFormDataFromSession = (): GenerationFormData => {
+    const preferences = sessionManager.getPreferences()
+    if (!preferences) return defaultFormData
+
+    return {
+      ...defaultFormData,
+      width: preferences.defaultWidth,
+      height: preferences.defaultHeight,
+      num_inference_steps: preferences.defaultSteps,
+      guidance_scale: preferences.defaultCfg,
+      scheduler: preferences.defaultScheduler,
+      lora_scale: preferences.defaultLoraScale.toString(),
+      model_name: preferences.defaultModel || '',
+    }
+  }
+
+  // Save current form data as preferences
+  const saveFormDataAsPreferences = async () => {
+    try {
+      await Promise.all([
+        sessionManager.setPreference('defaultWidth', formData.width),
+        sessionManager.setPreference('defaultHeight', formData.height),
+        sessionManager.setPreference('defaultSteps', formData.num_inference_steps),
+        sessionManager.setPreference('defaultCfg', formData.guidance_scale),
+        sessionManager.setPreference('defaultScheduler', formData.scheduler),
+        sessionManager.setPreference('defaultLoraScale', parseFloat(formData.lora_scale)),
+        sessionManager.setPreference('defaultModel', formData.model_name),
+      ])
+      console.log('✅ Saved form data as preferences')
+    } catch (error) {
+      console.error('❌ Failed to save preferences:', error)
+    }
+  }
+
+  // Load available models and initialize form with session preferences
   useEffect(() => {
     const loadModels = async () => {
       try {
@@ -43,11 +80,20 @@ export default function GeneratePage() {
         const models = Object.values(response.models)
         setAvailableModels(models)
         
+        // Initialize form with session preferences
+        const sessionFormData = loadFormDataFromSession()
+        setFormData(sessionFormData)
+        
         // Set default model
         const fallbackModel = models.find(m => m.is_fallback) || models[0]
         if (fallbackModel) {
           setSelectedModel(fallbackModel)
-          setFormData(prev => ({ ...prev, model_name: fallbackModel.name }))
+          // Use session model preference if available, otherwise use fallback
+          const preferredModel = sessionFormData.model_name 
+            ? models.find(m => m.name === sessionFormData.model_name) || fallbackModel
+            : fallbackModel
+          setSelectedModel(preferredModel)
+          setFormData(prev => ({ ...prev, model_name: preferredModel.name }))
         }
       } catch (error) {
         console.error('Failed to load models:', error)
@@ -244,6 +290,10 @@ export default function GeneratePage() {
           setCurrentStep('Generation complete!')
           setResult(progress)
           toast.success('Image generated successfully!')
+          
+          // Save current form data as preferences and refresh session history
+          saveFormDataAsPreferences()
+          sessionManager.refreshHistory()
         } else if (progress.status === 'error') {
           setIsGenerating(false)
           setProgress(0)
@@ -278,6 +328,28 @@ export default function GeneratePage() {
     }
   }
 
+  // Save image to public directory
+  const handleSaveToGallery = async () => {
+    if (result?.image_data) {
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const filename = `dreamfast-${timestamp}.png`
+      
+      try {
+        const saveResult = await DreamFastAPI.saveImageToPublic(result.image_data, filename)
+        
+        if (saveResult.success && saveResult.url) {
+          setSavedImageUrl(saveResult.url)
+          toast.success('Image saved to gallery!')
+        } else {
+          toast.error(saveResult.error || 'Failed to save image')
+        }
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Failed to save image'
+        toast.error(errorMessage)
+      }
+    }
+  }
+
   // Generate new random seed
   const handleRandomSeed = () => {
     const randomSeed = Math.floor(Math.random() * 1000000).toString()
@@ -290,6 +362,7 @@ export default function GeneratePage() {
     setError(null)
     setProgress(0)
     setCurrentStep('')
+    setSavedImageUrl(null)
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -621,6 +694,23 @@ export default function GeneratePage() {
                       />
                     </div>
                     
+                    {savedImageUrl && (
+                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4">
+                        <div className="flex items-center text-green-800">
+                          <Save className="h-4 w-4 mr-2" />
+                          <span className="text-sm font-medium">Image saved to gallery!</span>
+                        </div>
+                        <a 
+                          href={savedImageUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-xs text-green-600 hover:text-green-800 underline"
+                        >
+                          View in gallery
+                        </a>
+                      </div>
+                    )}
+                    
                     <div className="flex gap-2">
                       <button
                         onClick={handleDownload}
@@ -628,6 +718,18 @@ export default function GeneratePage() {
                       >
                         <Download className="h-4 w-4 mr-2" />
                         Download
+                      </button>
+                      <button
+                        onClick={handleSaveToGallery}
+                        className={`flex-1 ${
+                          savedImageUrl 
+                            ? 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200' 
+                            : 'btn-outline'
+                        }`}
+                        title="Save to gallery for later viewing"
+                      >
+                        <Save className="h-4 w-4 mr-2" />
+                        {savedImageUrl ? 'Saved to Gallery' : 'Save to Gallery'}
                       </button>
                       <button
                         onClick={handleNewGeneration}

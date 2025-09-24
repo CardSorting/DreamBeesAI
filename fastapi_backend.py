@@ -29,16 +29,21 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any, Union
 import uuid
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, status
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, status, Header, Cookie
+from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, validator
 from PIL import Image
 import uvicorn
 
 # Import our production pipeline
 from production_pipeline import ProductionDiffusionPipeline, list_available_models
+
+# Import database and session management
+from database import initialize_database, cleanup_database
+from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
 # Set up logging
 logging.basicConfig(
@@ -66,6 +71,11 @@ app.add_middleware(
 )
 
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+# Mount static files for generated images
+frontend_public_path = Path(__file__).parent / "frontend" / "public"
+if frontend_public_path.exists():
+    app.mount("/public", StaticFiles(directory=str(frontend_public_path)), name="public")
 
 # Global pipeline instance
 pipeline_instance: Optional[ProductionDiffusionPipeline] = None
@@ -128,6 +138,50 @@ class SystemStatus(BaseModel):
     device: str
     uptime_seconds: float
 
+class SaveImageRequest(BaseModel):
+    """Request model for saving images."""
+    image_data: str = Field(..., description="Base64 encoded image data")
+    filename: str = Field(..., description="Filename for the saved image")
+
+class SaveImageResponse(BaseModel):
+    """Response model for saving images."""
+    success: bool
+    url: Optional[str] = None
+    message: Optional[str] = None
+    error: Optional[str] = None
+
+class SessionRequest(BaseModel):
+    """Request model for session operations."""
+    session_id: Optional[str] = None
+    user_data: Optional[Dict[str, Any]] = None
+
+class SessionResponse(BaseModel):
+    """Response model for session operations."""
+    success: bool
+    session_id: str
+    user_data: Optional[Dict[str, Any]] = None
+    message: Optional[str] = None
+    error: Optional[str] = None
+
+class PreferenceRequest(BaseModel):
+    """Request model for user preferences."""
+    key: str = Field(..., description="Preference key")
+    value: str = Field(..., description="Preference value")
+
+class PreferenceResponse(BaseModel):
+    """Response model for user preferences."""
+    success: bool
+    preferences: Optional[Dict[str, str]] = None
+    message: Optional[str] = None
+    error: Optional[str] = None
+
+class HistoryResponse(BaseModel):
+    """Response model for generation history."""
+    success: bool
+    history: Optional[List[Dict[str, Any]]] = None
+    count: Optional[int] = None
+    error: Optional[str] = None
+
 # Global variables for tracking
 startup_time = time.time()
 
@@ -139,6 +193,25 @@ async def get_pipeline() -> ProductionDiffusionPipeline:
         pipeline_instance = ProductionDiffusionPipeline()
         logger.info("🚀 Created new pipeline instance")
     return pipeline_instance
+
+# Session dependency
+async def get_current_session(
+    x_session_id: Optional[str] = Header(None, alias="X-Session-ID"),
+    session_cookie: Optional[str] = Cookie(None, alias="session_id")
+) -> str:
+    """Get or create current session ID."""
+    session_id = x_session_id or session_cookie
+    
+    if session_id:
+        # Validate existing session
+        session = await session_manager.validate_session(session_id)
+        if session:
+            return session_id
+    
+    # Create new session
+    new_session_id = await session_manager.create_new_session()
+    await initialize_session_preferences(new_session_id)
+    return new_session_id
 
 # Utility functions
 def image_to_base64(image: Image.Image, format: str = "PNG") -> str:
@@ -152,6 +225,60 @@ def base64_to_image(base64_str: str) -> Image.Image:
     """Convert base64 string to PIL Image."""
     img_data = base64.b64decode(base64_str)
     return Image.open(io.BytesIO(img_data))
+
+async def save_generation_to_session(
+    session_id: str,
+    request: ImageGenerationRequest,
+    metadata: Dict[str, Any],
+    image_data: Optional[str] = None
+):
+    """Save generation record to session history."""
+    try:
+        # Create filename for saved image if image data is provided
+        image_path = None
+        if image_data:
+            timestamp = int(time.time())
+            filename = f"generated_{timestamp}_{session_id[:8]}.png"
+            image_path = f"/public/generated/{filename}"
+        
+        # Prepare generation data
+        generation_data = {
+            "prompt": request.prompt,
+            "negative_prompt": request.negative_prompt,
+            "width": request.width,
+            "height": request.height,
+            "num_inference_steps": request.num_inference_steps,
+            "guidance_scale": request.guidance_scale,
+            "seed": request.seed,
+            "scheduler": request.scheduler,
+            "model_name": request.model_name,
+            "lora_scale": request.lora_scale,
+            "image_path": image_path,
+            "metadata": metadata
+        }
+        
+        # Save to session history
+        await session_manager.save_generation(session_id, generation_data)
+        
+        # Auto-save image if enabled
+        if image_data and image_path:
+            auto_save = await session_manager.get_preference(session_id, SessionPreferences.AUTO_SAVE_IMAGES)
+            if auto_save == "true":
+                try:
+                    # Save image to public directory
+                    generated_dir = frontend_public_path / "generated"
+                    generated_dir.mkdir(parents=True, exist_ok=True)
+                    
+                    image = base64_to_image(image_data)
+                    file_path = generated_dir / filename
+                    image.save(file_path, "PNG")
+                    
+                    logger.info(f"✅ Auto-saved image: {file_path}")
+                except Exception as e:
+                    logger.error(f"❌ Failed to auto-save image: {e}")
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to save generation to session: {e}")
 
 # API Endpoints
 
@@ -269,7 +396,8 @@ async def load_model(
 async def generate_image(
     request: ImageGenerationRequest,
     background_tasks: BackgroundTasks,
-    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)
+    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline),
+    session_id: str = Depends(get_current_session)
 ):
     """Generate an image using the diffusion pipeline."""
     try:
@@ -305,6 +433,15 @@ async def generate_image(
                 "actual_dimensions": result["actual_dimensions"],
                 "parameters": result["parameters"]
             }
+        
+        # Save generation record to session history
+        background_tasks.add_task(
+            save_generation_to_session,
+            session_id,
+            request,
+            response_data.get("metadata", {}),
+            response_data.get("image_data")
+        )
         
         logger.info(f"Image generation completed in {result['total_time']:.3f}s")
         return ImageGenerationResponse(**response_data)
@@ -398,6 +535,241 @@ async def get_status(pipeline: ProductionDiffusionPipeline = Depends(get_pipelin
         logger.error(f"Failed to get status: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to get status: {str(e)}")
 
+@app.post("/save-image", response_model=SaveImageResponse)
+async def save_image(request: SaveImageRequest):
+    """Save a base64 encoded image to the public directory."""
+    try:
+        # Ensure the generated directory exists
+        generated_dir = frontend_public_path / "generated"
+        generated_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Convert base64 to image
+        image = base64_to_image(request.image_data)
+        
+        # Create full file path
+        file_path = generated_dir / request.filename
+        
+        # Save image
+        image.save(file_path, "PNG")
+        
+        # Create public URL
+        public_url = f"/public/generated/{request.filename}"
+        
+        logger.info(f"Image saved to: {file_path}")
+        
+        return SaveImageResponse(
+            success=True,
+            url=public_url,
+            message=f"Image saved successfully as {request.filename}"
+        )
+        
+    except Exception as e:
+        logger.error(f"Failed to save image: {e}")
+        return SaveImageResponse(
+            success=False,
+            error=str(e)
+        )
+
+# Session Management Endpoints
+
+@app.post("/session/create", response_model=SessionResponse)
+async def create_session_endpoint(request: SessionRequest):
+    """Create a new session."""
+    try:
+        session_id = await session_manager.create_new_session(request.user_data)
+        await initialize_session_preferences(session_id)
+        
+        return SessionResponse(
+            success=True,
+            session_id=session_id,
+            user_data=request.user_data,
+            message="Session created successfully"
+        )
+    except Exception as e:
+        logger.error(f"Failed to create session: {e}")
+        return SessionResponse(
+            success=False,
+            session_id="",
+            error=str(e)
+        )
+
+@app.get("/session/{session_id}", response_model=SessionResponse)
+async def get_session_endpoint(session_id: str):
+    """Get session information."""
+    try:
+        session = await session_manager.validate_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        return SessionResponse(
+            success=True,
+            session_id=session_id,
+            user_data=session.user_data,
+            message="Session retrieved successfully"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get session: {e}")
+        return SessionResponse(
+            success=False,
+            session_id=session_id,
+            error=str(e)
+        )
+
+@app.put("/session/{session_id}", response_model=SessionResponse)
+async def update_session_endpoint(session_id: str, request: SessionRequest):
+    """Update session data."""
+    try:
+        success = await session_manager.update_session_data(session_id, request.user_data or {})
+        if not success:
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        return SessionResponse(
+            success=True,
+            session_id=session_id,
+            user_data=request.user_data,
+            message="Session updated successfully"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to update session: {e}")
+        return SessionResponse(
+            success=False,
+            session_id=session_id,
+            error=str(e)
+        )
+
+@app.delete("/session/{session_id}", response_model=SessionResponse)
+async def delete_session_endpoint(session_id: str):
+    """Delete a session."""
+    try:
+        success = await session_manager.end_session(session_id)
+        if not success:
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        return SessionResponse(
+            success=True,
+            session_id=session_id,
+            message="Session deleted successfully"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to delete session: {e}")
+        return SessionResponse(
+            success=False,
+            session_id=session_id,
+            error=str(e)
+        )
+
+@app.get("/session/{session_id}/history", response_model=HistoryResponse)
+async def get_session_history_endpoint(session_id: str, limit: int = 50):
+    """Get generation history for a session."""
+    try:
+        history = await session_manager.get_session_history(session_id, limit)
+        
+        return HistoryResponse(
+            success=True,
+            history=history,
+            count=len(history),
+            message="History retrieved successfully"
+        )
+    except Exception as e:
+        logger.error(f"Failed to get session history: {e}")
+        return HistoryResponse(
+            success=False,
+            error=str(e)
+        )
+
+@app.post("/session/{session_id}/preferences", response_model=PreferenceResponse)
+async def set_preference_endpoint(session_id: str, request: PreferenceRequest):
+    """Set a user preference."""
+    try:
+        success = await session_manager.set_preference(session_id, request.key, request.value)
+        if not success:
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        return PreferenceResponse(
+            success=True,
+            message=f"Preference '{request.key}' set successfully"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to set preference: {e}")
+        return PreferenceResponse(
+            success=False,
+            error=str(e)
+        )
+
+@app.get("/session/{session_id}/preferences", response_model=PreferenceResponse)
+async def get_preferences_endpoint(session_id: str):
+    """Get all user preferences."""
+    try:
+        preferences = await session_manager.get_all_preferences(session_id)
+        
+        return PreferenceResponse(
+            success=True,
+            preferences=preferences,
+            message="Preferences retrieved successfully"
+        )
+    except Exception as e:
+        logger.error(f"Failed to get preferences: {e}")
+        return PreferenceResponse(
+            success=False,
+            error=str(e)
+        )
+
+@app.get("/session/{session_id}/preferences/{key}", response_model=PreferenceResponse)
+async def get_preference_endpoint(session_id: str, key: str):
+    """Get a specific user preference."""
+    try:
+        value = await session_manager.get_preference(session_id, key)
+        if value is None:
+            raise HTTPException(status_code=404, detail="Preference not found")
+        
+        return PreferenceResponse(
+            success=True,
+            preferences={key: value},
+            message="Preference retrieved successfully"
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to get preference: {e}")
+        return PreferenceResponse(
+            success=False,
+            error=str(e)
+        )
+
+@app.get("/gallery/images")
+async def get_gallery_images():
+    """Get list of saved images in the gallery."""
+    try:
+        generated_dir = frontend_public_path / "generated"
+        
+        if not generated_dir.exists():
+            return {"success": True, "images": []}
+        
+        # Get all PNG files from the generated directory
+        image_files = []
+        for file_path in generated_dir.glob("*.png"):
+            if file_path.is_file():
+                image_files.append(file_path.name)
+        
+        # Sort by filename (which includes timestamp) in descending order (newest first)
+        image_files.sort(reverse=True)
+        
+        logger.info(f"Found {len(image_files)} images in gallery")
+        
+        return {"success": True, "images": image_files}
+        
+    except Exception as e:
+        logger.error(f"Failed to get gallery images: {e}")
+        return {"success": False, "error": str(e)}
+
 @app.post("/cleanup")
 async def cleanup_resources(pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)):
     """Clean up pipeline resources."""
@@ -429,8 +801,18 @@ async def general_exception_handler(request, exc):
 # Startup and shutdown events
 @app.on_event("startup")
 async def startup_event():
-    """Initialize the pipeline on startup."""
+    """Initialize the pipeline and database on startup."""
     logger.info("🚀 Starting DreamFast Diffusion API")
+    
+    # Initialize database
+    try:
+        await initialize_database()
+        logger.info("✅ Database initialized")
+    except Exception as e:
+        logger.error(f"❌ Failed to initialize database: {e}")
+        raise
+    
+    # Initialize pipeline
     pipeline = await get_pipeline()
     
     # Load fallback model if available
@@ -442,16 +824,33 @@ async def startup_event():
         except Exception as e:
             logger.warning(f"⚠️  Failed to load fallback model: {e}")
     
+    # Clean up expired sessions on startup
+    try:
+        cleaned_count = await session_manager.cleanup_expired_sessions()
+        logger.info(f"🧹 Cleaned up {cleaned_count} expired sessions")
+    except Exception as e:
+        logger.warning(f"⚠️  Failed to cleanup expired sessions: {e}")
+    
     logger.info("✅ API startup completed")
 
 @app.on_event("shutdown")
 async def shutdown_event():
     """Clean up resources on shutdown."""
     logger.info("🛑 Shutting down DreamFast Diffusion API")
+    
+    # Clean up pipeline
     global pipeline_instance
     if pipeline_instance:
         pipeline_instance.cleanup()
         pipeline_instance = None
+    
+    # Clean up database
+    try:
+        await cleanup_database()
+        logger.info("✅ Database connections closed")
+    except Exception as e:
+        logger.error(f"❌ Failed to cleanup database: {e}")
+    
     logger.info("✅ API shutdown completed")
 
 # Main entry point

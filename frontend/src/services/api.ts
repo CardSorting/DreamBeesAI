@@ -11,6 +11,54 @@ import {
   ModelInfo,
 } from '../types/api'
 
+// Session management types
+export interface SessionRequest {
+  session_id?: string
+  user_data?: Record<string, any>
+}
+
+export interface SessionResponse {
+  success: boolean
+  session_id: string
+  user_data?: Record<string, any>
+  message?: string
+  error?: string
+}
+
+export interface PreferenceRequest {
+  key: string
+  value: string
+}
+
+export interface PreferenceResponse {
+  success: boolean
+  preferences?: Record<string, string>
+  message?: string
+  error?: string
+}
+
+export interface HistoryResponse {
+  success: boolean
+  history?: Array<{
+    id?: number
+    prompt: string
+    negative_prompt?: string
+    width: number
+    height: number
+    num_inference_steps: number
+    guidance_scale: number
+    seed?: number
+    scheduler: string
+    model_name?: string
+    lora_scale?: number
+    image_path?: string
+    metadata?: Record<string, any>
+    created_at: string
+  }>
+  count?: number
+  error?: string
+}
+
 // Create axios instance with base configuration
 const api = axios.create({
   baseURL: '/api',
@@ -182,9 +230,84 @@ export class DreamFastAPI {
     document.body.removeChild(link)
   }
 
+  // Helper method to save image to public directory
+  static async saveImageToPublic(base64Data: string, filename: string = 'generated_image.png'): Promise<{ success: boolean; url?: string; error?: string }> {
+    try {
+      const response = await api.post('/save-image', {
+        image_data: base64Data,
+        filename: filename
+      })
+      return { success: true, url: response.data.url }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to save image'
+      console.error('Failed to save image to public directory:', error)
+      return { success: false, error: errorMessage }
+    }
+  }
+
   // Helper method to create image URL from base64
   static createImageUrl(base64Data: string): string {
     return `data:image/png;base64,${base64Data}`
+  }
+
+  // Helper method to get list of saved images
+  static async getSavedImages(): Promise<{ success: boolean; images?: string[]; error?: string }> {
+    try {
+      const response = await api.get('/gallery/images')
+      return { success: true, images: response.data.images }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to load gallery images'
+      console.error('Failed to load gallery images:', error)
+      return { success: false, error: errorMessage }
+    }
+  }
+
+  // Session Management Methods
+  static async createSession(userData?: Record<string, any>): Promise<SessionResponse> {
+    const response = await api.post<SessionResponse>('/session/create', {
+      user_data: userData
+    })
+    return response.data
+  }
+
+  static async getSession(sessionId: string): Promise<SessionResponse> {
+    const response = await api.get<SessionResponse>(`/session/${sessionId}`)
+    return response.data
+  }
+
+  static async updateSession(sessionId: string, userData: Record<string, any>): Promise<SessionResponse> {
+    const response = await api.put<SessionResponse>(`/session/${sessionId}`, {
+      user_data: userData
+    })
+    return response.data
+  }
+
+  static async deleteSession(sessionId: string): Promise<SessionResponse> {
+    const response = await api.delete<SessionResponse>(`/session/${sessionId}`)
+    return response.data
+  }
+
+  static async getSessionHistory(sessionId: string, limit: number = 50): Promise<HistoryResponse> {
+    const response = await api.get<HistoryResponse>(`/session/${sessionId}/history?limit=${limit}`)
+    return response.data
+  }
+
+  static async setPreference(sessionId: string, key: string, value: string): Promise<PreferenceResponse> {
+    const response = await api.post<PreferenceResponse>(`/session/${sessionId}/preferences`, {
+      key,
+      value
+    })
+    return response.data
+  }
+
+  static async getPreferences(sessionId: string): Promise<PreferenceResponse> {
+    const response = await api.get<PreferenceResponse>(`/session/${sessionId}/preferences`)
+    return response.data
+  }
+
+  static async getPreference(sessionId: string, key: string): Promise<PreferenceResponse> {
+    const response = await api.get<PreferenceResponse>(`/session/${sessionId}/preferences/${key}`)
+    return response.data
   }
 }
 
