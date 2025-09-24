@@ -980,11 +980,27 @@ async def get_status(pipeline: ProductionDiffusionPipeline = Depends(get_pipelin
             "device": pipeline.device,
             "lora_loaded": pipeline.lora_loaded if hasattr(pipeline, 'lora_loaded') else False,
             "uptime_seconds": time.time() - startup_time,
-            "stats": pipeline.stats
+            "stats": pipeline.stats,
+            "adaptive_config": pipeline.get_adaptive_recommendations() if hasattr(pipeline, 'get_adaptive_recommendations') else None
         }
     except Exception as e:
         logger.error(f"Failed to get status: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to get status: {str(e)}")
+
+@app.get("/adaptive-config", response_model=Dict[str, Any])
+async def get_adaptive_config(pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)):
+    """Get adaptive configuration based on VRAM capabilities."""
+    try:
+        adaptive_config = pipeline.get_adaptive_recommendations()
+        
+        return {
+            "success": True,
+            "adaptive_config": adaptive_config,
+            "timestamp": time.time()
+        }
+    except Exception as e:
+        logger.error(f"Failed to get adaptive config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/save-image", response_model=SaveImageResponse)
 async def save_image(request: SaveImageRequest, session_id: str = Depends(get_current_session)):

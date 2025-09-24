@@ -64,6 +64,10 @@ class ProductionDiffusionPipeline:
 
         # Waifu2x functionality removed
 
+        # Dynamic VRAM detection and adaptation
+        self.vram_info = self._detect_vram_capabilities()
+        self.adaptive_config = self._create_adaptive_config()
+        self.low_vram_mode = self.vram_info["total_gb"] < 8.0
 
         # LoRA configuration
         self.sdxl_lora_path = Path(__file__).parent / "model" / "SDXL" / "LoRA" / "add-detail-xl.safetensors"
@@ -80,9 +84,209 @@ class ProductionDiffusionPipeline:
 
         logger.info("🚀 Initialized Production Diffusion Pipeline")
         logger.info(f"📱 Device: {self.device}")
+        logger.info(f"🎯 VRAM: {self.vram_info['total_gb']:.1f}GB ({'Low VRAM' if self.low_vram_mode else 'High VRAM'} mode)")
         if self.current_model_path:
             logger.info(f"📁 Initial Model: {self.current_model_path}")
         logger.info(f"🔄 Available models: {len(self.available_models)}")
+
+    def _detect_vram_capabilities(self) -> Dict[str, Any]:
+        """Detect VRAM capabilities and system specifications."""
+        vram_info = {
+            "total_gb": 0.0,
+            "available_gb": 0.0,
+            "device_name": "CPU",
+            "compute_capability": None,
+            "is_cuda_available": torch.cuda.is_available(),
+            "low_vram_threshold": 8.0,  # GB
+            "ultra_low_vram_threshold": 4.0,  # GB
+            "memory_bandwidth_gb_s": 0.0
+        }
+        
+        if torch.cuda.is_available() and self.device == "cuda":
+            try:
+                device_props = torch.cuda.get_device_properties(0)
+                vram_info.update({
+                    "total_gb": device_props.total_memory / (1024**3),
+                    "device_name": device_props.name,
+                    "compute_capability": f"{device_props.major}.{device_props.minor}",
+                    "memory_bandwidth_gb_s": device_props.memory_clock_rate * device_props.memory_bus_width / 8 / 1e6  # Rough estimate
+                })
+                
+                # Get available memory (total - allocated)
+                allocated = torch.cuda.memory_allocated(0) / (1024**3)
+                vram_info["available_gb"] = vram_info["total_gb"] - allocated
+                
+                logger.info(f"🎯 GPU: {vram_info['device_name']}")
+                logger.info(f"🎯 VRAM: {vram_info['total_gb']:.1f}GB total, {vram_info['available_gb']:.1f}GB available")
+                logger.info(f"🎯 Compute: {vram_info['compute_capability']}")
+                
+            except Exception as e:
+                logger.warning(f"⚠️  Could not detect GPU properties: {e}")
+                vram_info["is_cuda_available"] = False
+        else:
+            logger.info("🎯 Using CPU mode")
+            
+        return vram_info
+
+    def _create_adaptive_config(self) -> Dict[str, Any]:
+        """Create adaptive configuration based on VRAM capabilities."""
+        vram_gb = self.vram_info["total_gb"]
+        
+        # Base configuration
+        config = {
+            "enable_cpu_offload": False,
+            "enable_attention_slicing": True,
+            "enable_xformers": True,
+            "enable_memory_efficient_attention": True,
+            "enable_sequential_cpu_offload": False,
+            "enable_model_cpu_offload": False,
+            "enable_vae_slicing": False,
+            "enable_vae_tiling": False,
+            "max_batch_size": 1,
+            "preferred_model_architecture": "sd15",  # Most memory efficient
+            "memory_optimization_level": "standard",
+            "recommended_resolution": {"width": 512, "height": 512},
+            "recommended_steps": 20,
+            "recommended_cfg": 7.0
+        }
+        
+        # Ultra low VRAM (< 4GB)
+        if vram_gb < self.vram_info["ultra_low_vram_threshold"]:
+            config.update({
+                "enable_cpu_offload": True,
+                "enable_sequential_cpu_offload": True,
+                "enable_model_cpu_offload": True,
+                "enable_vae_slicing": True,
+                "enable_vae_tiling": True,
+                "max_batch_size": 1,
+                "preferred_model_architecture": "sd15",
+                "memory_optimization_level": "ultra_aggressive",
+                "recommended_resolution": {"width": 512, "height": 512},
+                "recommended_steps": 15,
+                "recommended_cfg": 6.0
+            })
+            logger.info("🎯 Ultra low VRAM mode: Maximum memory optimization enabled")
+            
+        # Low VRAM (4-8GB)
+        elif vram_gb < self.vram_info["low_vram_threshold"]:
+            config.update({
+                "enable_cpu_offload": True,
+                "enable_model_cpu_offload": True,
+                "enable_vae_slicing": True,
+                "max_batch_size": 1,
+                "preferred_model_architecture": "sd15",
+                "memory_optimization_level": "aggressive",
+                "recommended_resolution": {"width": 512, "height": 512},
+                "recommended_steps": 20,
+                "recommended_cfg": 7.0
+            })
+            logger.info("🎯 Low VRAM mode: Aggressive memory optimization enabled")
+            
+        # Medium VRAM (8-12GB)
+        elif vram_gb < 12.0:
+            config.update({
+                "enable_cpu_offload": False,
+                "enable_model_cpu_offload": False,
+                "enable_vae_slicing": False,
+                "max_batch_size": 2,
+                "preferred_model_architecture": "sd15",  # Can handle SDXL but SD15 is more efficient
+                "memory_optimization_level": "moderate",
+                "recommended_resolution": {"width": 768, "height": 768},
+                "recommended_steps": 25,
+                "recommended_cfg": 7.5
+            })
+            logger.info("🎯 Medium VRAM mode: Moderate optimization enabled")
+            
+        # High VRAM (12GB+)
+        else:
+            config.update({
+                "enable_cpu_offload": False,
+                "enable_model_cpu_offload": False,
+                "enable_vae_slicing": False,
+                "enable_vae_tiling": False,
+                "max_batch_size": 4,
+                "preferred_model_architecture": "sdxl",  # Can handle SDXL efficiently
+                "memory_optimization_level": "minimal",
+                "recommended_resolution": {"width": 1024, "height": 1024},
+                "recommended_steps": 28,
+                "recommended_cfg": 4.0
+            })
+            logger.info("🎯 High VRAM mode: Minimal optimization, maximum performance")
+            
+        return config
+
+    def _apply_adaptive_optimizations(self):
+        """Apply optimizations based on adaptive configuration."""
+        if not self.pipe:
+            return
+            
+        config = self.adaptive_config
+        
+        # Attention slicing (always enabled for memory efficiency)
+        if config["enable_attention_slicing"] and hasattr(self.pipe, "enable_attention_slicing"):
+            self.pipe.enable_attention_slicing()
+            logger.info("✅ Enabled attention slicing")
+        
+        # XFormers memory efficient attention
+        if config["enable_xformers"] and hasattr(self.pipe, "enable_xformers_memory_efficient_attention"):
+            try:
+                self.pipe.enable_xformers_memory_efficient_attention()
+                logger.info("✅ Enabled xformers memory efficient attention")
+            except Exception as e:
+                logger.warning(f"⚠️  xformers not available: {e}")
+        
+        # VAE slicing (for low VRAM)
+        if config["enable_vae_slicing"] and hasattr(self.pipe, "enable_vae_slicing"):
+            self.pipe.enable_vae_slicing()
+            logger.info("✅ Enabled VAE slicing")
+        
+        # VAE tiling (for very low VRAM)
+        if config["enable_vae_tiling"] and hasattr(self.pipe, "enable_vae_tiling"):
+            self.pipe.enable_vae_tiling()
+            logger.info("✅ Enabled VAE tiling")
+        
+        # Model CPU offload (for low VRAM)
+        if config["enable_model_cpu_offload"] and hasattr(self.pipe, "enable_model_cpu_offload"):
+            self.pipe.enable_model_cpu_offload()
+            logger.info("✅ Enabled model CPU offload")
+        
+        # Sequential CPU offload (for ultra low VRAM)
+        if config["enable_sequential_cpu_offload"] and hasattr(self.pipe, "enable_sequential_cpu_offload"):
+            self.pipe.enable_sequential_cpu_offload()
+            logger.info("✅ Enabled sequential CPU offload")
+        
+        # Log optimization summary
+        optimizations = []
+        if config["enable_attention_slicing"]:
+            optimizations.append("attention_slicing")
+        if config["enable_xformers"]:
+            optimizations.append("xformers")
+        if config["enable_vae_slicing"]:
+            optimizations.append("vae_slicing")
+        if config["enable_vae_tiling"]:
+            optimizations.append("vae_tiling")
+        if config["enable_model_cpu_offload"]:
+            optimizations.append("model_cpu_offload")
+        if config["enable_sequential_cpu_offload"]:
+            optimizations.append("sequential_cpu_offload")
+        
+        logger.info(f"🎯 Applied optimizations: {', '.join(optimizations)}")
+
+    def get_adaptive_recommendations(self) -> Dict[str, Any]:
+        """Get adaptive recommendations based on current VRAM capabilities."""
+        return {
+            "vram_info": self.vram_info,
+            "adaptive_config": self.adaptive_config,
+            "recommended_settings": {
+                "resolution": self.adaptive_config["recommended_resolution"],
+                "steps": self.adaptive_config["recommended_steps"],
+                "cfg_scale": self.adaptive_config["recommended_cfg"],
+                "max_batch_size": self.adaptive_config["max_batch_size"],
+                "preferred_architecture": self.adaptive_config["preferred_model_architecture"]
+            },
+            "optimization_level": self.adaptive_config["memory_optimization_level"],
+            "low_vram_mode": self.low_vram_mode
+        }
 
     def get_memory_usage(self) -> float:
         """Get current memory usage in MB."""
@@ -247,19 +451,32 @@ class ProductionDiffusionPipeline:
         return list(self.available_models.keys())
 
     def get_fallback_model(self) -> Optional[str]:
-        """Get the preferred fallback model name."""
-        # First, look for GALFreak specifically
+        """Get the preferred fallback model name based on VRAM capabilities."""
+        preferred_architecture = self.adaptive_config["preferred_model_architecture"]
+        
+        # First, try to find a model with the preferred architecture
+        for model_name, model_info in self.available_models.items():
+            if model_info["architecture"] == preferred_architecture:
+                if model_name == "GALFreak" or model_info.get("is_fallback", False):
+                    logger.info(f"🎯 Selected {preferred_architecture} fallback model: {model_name}")
+                    return model_name
+        
+        # If no preferred architecture model found, look for GALFreak specifically
         if "GALFreak" in self.available_models:
+            logger.info("🎯 Selected GALFreak as fallback model")
             return "GALFreak"
 
         # Then look for any model marked as fallback
         for model_name, model_info in self.available_models.items():
             if model_info.get("is_fallback", False):
+                logger.info(f"🎯 Selected fallback model: {model_name}")
                 return model_name
 
         # Finally, return the first available model
         if self.available_models:
-            return list(self.available_models.keys())[0]
+            first_model = list(self.available_models.keys())[0]
+            logger.info(f"🎯 Selected first available model: {first_model}")
+            return first_model
 
         return None
 
@@ -387,32 +604,12 @@ class ProductionDiffusionPipeline:
                 self.pipe.safety_checker = None
                 logger.info("🔓 Safety checker disabled for local deployment")
 
-            # Apply optimizations
-            logger.info("⚡ Applying performance optimizations...")
+            # Apply adaptive optimizations based on VRAM capabilities
+            logger.info("⚡ Applying adaptive performance optimizations...")
+            logger.info(f"🎯 Memory optimization level: {self.adaptive_config['memory_optimization_level']}")
 
-            # Enable memory efficient attention if available
-            if hasattr(self.pipe, "enable_attention_slicing"):
-                self.pipe.enable_attention_slicing()
-                logger.info("✅ Enabled attention slicing")
-
-            # Try to enable xformers for better performance
-            if hasattr(self.pipe, "enable_xformers_memory_efficient_attention"):
-                try:
-                    self.pipe.enable_xformers_memory_efficient_attention()
-                    logger.info("✅ Enabled xformers memory efficient attention")
-                except Exception as e:
-                    logger.warning(f"⚠️  xformers not available: {e}")
-
-            # Enable model CPU offload if using CUDA but limited VRAM
-            if self.device == "cuda":
-                try:
-                    # Check available VRAM
-                    total_memory = torch.cuda.get_device_properties(0).total_memory / (1024**3)  # GB
-                    if total_memory < 8:  # Less than 8GB VRAM
-                        self.pipe.enable_model_cpu_offload()
-                        logger.info("✅ Enabled model CPU offload for limited VRAM")
-                except Exception as e:
-                    logger.warning(f"⚠️  Could not enable CPU offload: {e}")
+            # Apply optimizations based on adaptive configuration
+            self._apply_adaptive_optimizations()
 
             # Set default scheduler based on architecture
             if self.pipe:
@@ -462,10 +659,14 @@ class ProductionDiffusionPipeline:
                 "model_path": str(self.current_model_path),
                 "device": self.device,
                 "lora_info": lora_result if lora_result["status"] in ["loaded", "failed"] else None,
+                "adaptive_config": self.get_adaptive_recommendations(),
                 "optimizations_applied": [
-                    "attention_slicing",
-                    "memory_efficient_attention" if hasattr(self.pipe, "enable_xformers_memory_efficient_attention") else None,
-                    "cpu_offload" if self.device == "cuda" and torch.cuda.get_device_properties(0).total_memory < 8 * (1024**3) else None
+                    "attention_slicing" if self.adaptive_config["enable_attention_slicing"] else None,
+                    "xformers" if self.adaptive_config["enable_xformers"] else None,
+                    "vae_slicing" if self.adaptive_config["enable_vae_slicing"] else None,
+                    "vae_tiling" if self.adaptive_config["enable_vae_tiling"] else None,
+                    "model_cpu_offload" if self.adaptive_config["enable_model_cpu_offload"] else None,
+                    "sequential_cpu_offload" if self.adaptive_config["enable_sequential_cpu_offload"] else None
                 ]
             }
 
@@ -509,7 +710,50 @@ class ProductionDiffusionPipeline:
             
         return scheduler
 
-
+    def _adjust_generation_settings_for_memory(self, width: int, height: int, num_inference_steps: int) -> Tuple[int, int, int]:
+        """Dynamically adjust generation settings based on current memory usage and VRAM capabilities."""
+        current_memory = self.get_memory_usage()
+        vram_gb = self.vram_info["total_gb"]
+        
+        # Calculate memory requirements for the requested resolution
+        # Rough estimate: 512x512 = ~2GB, 1024x1024 = ~8GB, 1536x1536 = ~18GB
+        resolution_factor = (width * height) / (512 * 512)
+        estimated_memory_gb = 2.0 * resolution_factor
+        
+        # If estimated memory usage would exceed available VRAM, reduce settings
+        if estimated_memory_gb > vram_gb * 0.8:  # Use 80% of available VRAM as safety margin
+            # Reduce resolution
+            if width > 512 or height > 512:
+                # Scale down proportionally
+                scale_factor = min(512 / width, 512 / height)
+                new_width = max(64, int(width * scale_factor))
+                new_height = max(64, int(height * scale_factor))
+                # Ensure dimensions are multiples of 8
+                new_width = (new_width // 8) * 8
+                new_height = (new_height // 8) * 8
+                
+                logger.warning(f"⚠️  Reducing resolution from {width}x{height} to {new_width}x{new_height} for memory constraints")
+                width, height = new_width, new_height
+            
+            # Reduce steps if still too high
+            if num_inference_steps > 20:
+                num_inference_steps = min(20, num_inference_steps)
+                logger.warning(f"⚠️  Reducing inference steps to {num_inference_steps} for memory constraints")
+        
+        # For ultra low VRAM, be more aggressive
+        if self.low_vram_mode and vram_gb < 4.0:
+            if width > 512 or height > 512:
+                width = min(512, width)
+                height = min(512, height)
+                width = (width // 8) * 8
+                height = (height // 8) * 8
+                logger.warning(f"⚠️  Ultra low VRAM: Forcing resolution to {width}x{height}")
+            
+            if num_inference_steps > 15:
+                num_inference_steps = 15
+                logger.warning(f"⚠️  Ultra low VRAM: Reducing steps to {num_inference_steps}")
+        
+        return width, height, num_inference_steps
 
     async def generate_image(
         self,
@@ -586,6 +830,9 @@ class ProductionDiffusionPipeline:
                 generator = torch.Generator(device=self.torch_device).manual_seed(seed)
                 logger.info(f"🎲 Generated random seed: {seed}")
 
+            # Dynamically adjust settings based on memory constraints
+            width, height, num_inference_steps = self._adjust_generation_settings_for_memory(width, height, num_inference_steps)
+            
             # Validate dimensions (must be multiple of 8 for SD)
             width = max(64, (width // 8) * 8)
             height = max(64, (height // 8) * 8)

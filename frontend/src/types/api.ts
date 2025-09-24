@@ -52,6 +52,51 @@ export interface GenerationMetadata {
     height: number
   }
   parameters: ImageGenerationRequest
+  adaptive_config?: AdaptiveConfig
+}
+
+export interface AdaptiveConfig {
+  vram_info: {
+    total_gb: number
+    available_gb: number
+    device_name: string
+    compute_capability?: string
+    is_cuda_available: boolean
+    low_vram_threshold: number
+    ultra_low_vram_threshold: number
+    memory_bandwidth_gb_s: number
+  }
+  adaptive_config: {
+    enable_cpu_offload: boolean
+    enable_attention_slicing: boolean
+    enable_xformers: boolean
+    enable_memory_efficient_attention: boolean
+    enable_sequential_cpu_offload: boolean
+    enable_model_cpu_offload: boolean
+    enable_vae_slicing: boolean
+    enable_vae_tiling: boolean
+    max_batch_size: number
+    preferred_model_architecture: string
+    memory_optimization_level: string
+    recommended_resolution: {
+      width: number
+      height: number
+    }
+    recommended_steps: number
+    recommended_cfg: number
+  }
+  recommended_settings: {
+    resolution: {
+      width: number
+      height: number
+    }
+    steps: number
+    cfg_scale: number
+    max_batch_size: number
+    preferred_architecture: string
+  }
+  optimization_level: string
+  low_vram_mode: boolean
 }
 
 
