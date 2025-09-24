@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette, Timer, PlayCircle, XCircle, Activity } from 'lucide-react'
+import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
@@ -41,13 +41,7 @@ export default function GeneratePage() {
   const [completedSteps, setCompletedSteps] = useState<number>(0)
   const [elapsedTime, setElapsedTime] = useState<number>(0)
   
-  // New async task states
-  const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
-  const [taskStatus, setTaskStatus] = useState<string>('')
-  const [queuePosition, setQueuePosition] = useState<number | null>(null)
-  const [estimatedWaitTime, setEstimatedWaitTime] = useState<number | null>(null)
-  const [submittedTasks, setSubmittedTasks] = useState<Array<{taskId: string, prompt: string, status: string, submittedAt: Date, elapsedTime?: number}>>([])
-  const [taskTimers, setTaskTimers] = useState<Map<string, number>>(new Map())
+  // Async task states removed - using OpenAI-compatible synchronous API
 
 
   // Helper function to format time remaining
@@ -61,74 +55,55 @@ export default function GeneratePage() {
     }
   }
 
-  // Helper function to format elapsed time
-  const formatElapsedTime = (seconds: number): string => {
-    if (seconds < 60) {
-      return `${Math.round(seconds)}s`
-    } else {
-      const minutes = Math.floor(seconds / 60)
-      const remainingSeconds = Math.round(seconds % 60)
-      return `${minutes}m ${remainingSeconds}s`
-    }
-  }
+  // Helper function removed - using OpenAI-compatible synchronous API
 
-  // Function to submit async generation task
-  const submitAsyncTask = async () => {
+  // Function to generate image using OpenAI-compatible API
+  const generateImage = async () => {
     try {
-      setIsGenerating(true) // Only true while submitting
+      setIsGenerating(true)
       setError(null)
-      setCurrentTaskId(null)
-      setQueuePosition(null)
-      setEstimatedWaitTime(null)
+      setResult(null)
       
-      // Convert formData to ImageGenerationRequest format
-      const requestData = {
+      
+      // Generate image using OpenAI-compatible API
+      const response = await DreamFastAPI.generateImage({
+        model: selectedModel?.name || 'dreamfast-sdxl-1.0',
         prompt: formData.prompt,
         negative_prompt: formData.negative_prompt || undefined,
-        width: formData.width,
-        height: formData.height,
+        n: 1,
+        size: `${formData.width}x${formData.height}`,
+        response_format: 'b64_json',
+        quality: 'standard',
+        user: 'web-interface',
         num_inference_steps: formData.num_inference_steps,
         guidance_scale: formData.guidance_scale,
         seed: formData.seed ? parseInt(formData.seed) : undefined,
         scheduler: formData.scheduler,
-        model_name: selectedModel?.name || undefined,
-        lora_scale: selectedLoRA ? parseFloat(formData.lora_scale) : undefined,
-        lora_model: selectedLoRA?.name || undefined,
-        lora_trigger_word: selectedLoRA?.trigger_word || undefined,
-        return_image: true,
-        return_metadata: true
-      }
+        lora_scale: selectedLoRA ? parseFloat(formData.lora_scale) : undefined
+      })
       
-      // Submit task to queue
-      const taskResponse = await DreamFastAPI.submitGenerationTask(requestData)
-      
-      if (taskResponse.success) {
-        setCurrentTaskId(taskResponse.task_id)
-        setQueuePosition(taskResponse.queue_position || 0)
-        setEstimatedWaitTime(taskResponse.estimated_wait_time || 0)
+      if (response.success && response.image_data) {
+        setResult({
+          image_data: response.image_data,
+          metadata: response.metadata
+        })
+        toast.success('Image generated successfully!')
         
-        // Add to submitted tasks list
-        const taskStartTime = Date.now()
-        setSubmittedTasks(prev => [...prev, {
-          taskId: taskResponse.task_id,
-          prompt: formData.prompt,
-          status: 'pending',
-          submittedAt: new Date(),
-          elapsedTime: 0
-        }])
-        
-        // Start timer for this task
-        setTaskTimers(prev => new Map(prev.set(taskResponse.task_id, taskStartTime)))
-        
-        toast.success(`Task submitted! Queue position: ${taskResponse.queue_position}`)
-        
-        // Reset generating state - task is now submitted and can be tracked separately
-        setIsGenerating(false)
-        
-        // Start polling for task status
-        pollTaskStatus(taskResponse.task_id)
+        // Auto-save to gallery if image data is present
+        if (response.image_data) {
+          const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+          const filename = `dreamfast-${timestamp}.png`
+          
+          const saveResult = await DreamFastAPI.saveImageToPublic(response.image_data, filename)
+          if (saveResult.success) {
+            setSavedImageUrl(saveResult.url || null)
+            toast.success('Image saved to gallery!')
+          } else {
+            console.warn('Failed to save image to gallery:', saveResult.error)
+          }
+        }
       } else {
-        throw new Error(taskResponse.error || 'Failed to submit task')
+        throw new Error(response.error || 'Generation failed')
       }
     } catch (error) {
       console.error('Failed to submit task:', error)
@@ -138,83 +113,7 @@ export default function GeneratePage() {
     }
   }
 
-  // Function to poll task status
-  const pollTaskStatus = async (taskId: string) => {
-    const maxPollTime = 10 * 60 * 1000 // 10 minutes
-    const pollInterval = 2000 // 2 seconds
-    const startTime = Date.now()
-    
-    const poll = async () => {
-      try {
-        const status = await DreamFastAPI.getTaskStatus(taskId)
-        setTaskStatus(status.status)
-        
-        // Update submitted tasks list
-        setSubmittedTasks(prev => prev.map(task => 
-          task.taskId === taskId ? { ...task, status: status.status } : task
-        ))
-        
-        if (status.status === 'success' && status.result) {
-          // Task completed successfully
-          setResult(status.result)
-          toast.success('Generation completed!')
-          
-          // Stop timer for this task
-          setTaskTimers(prev => {
-            const newTimers = new Map(prev)
-            newTimers.delete(taskId)
-            return newTimers
-          })
-          
-          // Auto-save to gallery if image data is present
-          if (status.result.image_data) {
-            const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-            const filename = `dreamfast-${timestamp}.png`
-            
-            const saveResult = await DreamFastAPI.saveImageToPublic(status.result.image_data, filename)
-            if (saveResult.success && saveResult.url) {
-              setSavedImageUrl(saveResult.url)
-              toast.success('Image saved to gallery!')
-            }
-          }
-          
-          return // Stop polling
-        } else if (status.status === 'failure') {
-          // Task failed
-          setError(status.error || 'Generation failed')
-          toast.error('Generation failed')
-          
-          // Stop timer for this task
-          setTaskTimers(prev => {
-            const newTimers = new Map(prev)
-            newTimers.delete(taskId)
-            return newTimers
-          })
-          
-          return // Stop polling
-        } else if (status.status === 'started') {
-          // Task is now processing
-          setCurrentPhase('processing')
-          setProgress(10)
-        }
-        
-        // Continue polling if not completed and within time limit
-        if (Date.now() - startTime < maxPollTime) {
-          setTimeout(poll, pollInterval)
-        } else {
-          setError('Generation timeout')
-          toast.error('Generation timeout')
-        }
-      } catch (error) {
-        console.error('Failed to poll task status:', error)
-        setError('Failed to check task status')
-        toast.error('Failed to check task status')
-      }
-    }
-    
-    // Start polling
-    poll()
-  }
+  // Task polling removed - using OpenAI-compatible synchronous API
 
 
   // Load form data from session preferences
@@ -391,7 +290,7 @@ export default function GeneratePage() {
       await saveFormDataAsPreferences()
       
       // Use async task submission instead of streaming
-      await submitAsyncTask()
+      await generateImage()
       
     } catch (error) {
       console.error('Generation failed:', error)
@@ -457,31 +356,7 @@ export default function GeneratePage() {
   }
 
   // Update elapsed time for all active tasks every second
-  useEffect(() => {
-    let timer: number | null = null
-    
-    if (taskTimers.size > 0) {
-      timer = setInterval(() => {
-        const now = Date.now()
-        setSubmittedTasks(prev => prev.map(task => {
-          const startTime = taskTimers.get(task.taskId)
-          if (startTime && (task.status === 'pending' || task.status === 'started')) {
-            return {
-              ...task,
-              elapsedTime: (now - startTime) / 1000
-            }
-          }
-          return task
-        }))
-      }, 1000)
-    }
-    
-    return () => {
-      if (timer) {
-        clearInterval(timer)
-      }
-    }
-  }, [taskTimers])
+  // Task timers removed - using OpenAI-compatible synchronous API
 
   // Cleanup interval on unmount
   useEffect(() => {
@@ -787,7 +662,7 @@ export default function GeneratePage() {
             </div>
 
             {/* Queue Status Section */}
-            {(currentTaskId || submittedTasks.length > 0) && (
+            {false && (
               <div className="card border-2 border-blue-200 shadow-lg">
                 <div className="card-header">
                   <h3 className="text-lg font-semibold text-gray-900 flex items-center">
@@ -796,67 +671,7 @@ export default function GeneratePage() {
                   </h3>
                 </div>
                 <div className="card-body">
-                  {currentTaskId && (
-                    <div className="mb-4 p-4 bg-blue-50 rounded-lg">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="font-medium text-blue-900">Current Task</p>
-                          <p className="text-sm text-blue-700">ID: {currentTaskId}</p>
-                          <p className="text-sm text-blue-700">Status: {taskStatus}</p>
-                          {queuePosition !== null && (
-                            <p className="text-sm text-blue-700">Queue Position: {queuePosition}</p>
-                          )}
-                          {estimatedWaitTime !== null && (
-                            <p className="text-sm text-blue-700">Est. Wait Time: {formatTimeRemaining(estimatedWaitTime)}</p>
-                          )}
-                          {currentTaskId && taskTimers.has(currentTaskId) && (taskStatus === 'pending' || taskStatus === 'started') && (
-                            <p className="text-sm text-blue-700 font-medium">
-                              ⏱️ Elapsed: {formatElapsedTime((Date.now() - taskTimers.get(currentTaskId)!) / 1000)}
-                            </p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          {taskStatus === 'pending' && <Timer className="h-6 w-6 text-yellow-600" />}
-                          {taskStatus === 'started' && <PlayCircle className="h-6 w-6 text-green-600" />}
-                          {taskStatus === 'success' && <CheckCircle className="h-6 w-6 text-green-600" />}
-                          {taskStatus === 'failure' && <XCircle className="h-6 w-6 text-red-600" />}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {submittedTasks.length > 0 && (
-                    <div>
-                      <h4 className="font-medium text-gray-900 mb-2">Recent Tasks</h4>
-                      <div className="space-y-2">
-                        {submittedTasks.slice(0, 5).map((task) => (
-                          <div key={task.taskId} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                            <div className="flex-1">
-                              <p className="text-sm font-medium text-gray-900 truncate">{task.prompt}</p>
-                              <div className="flex items-center space-x-2">
-                                <p className="text-xs text-gray-600">{task.submittedAt.toLocaleTimeString()}</p>
-                                {(task.status === 'pending' || task.status === 'started') && task.elapsedTime && (
-                                  <p className="text-xs text-blue-600 font-medium">
-                                    ⏱️ {formatElapsedTime(task.elapsedTime)}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex items-center">
-                              <span className={`badge ${
-                                task.status === 'pending' ? 'badge-warning' :
-                                task.status === 'started' ? 'badge-info' :
-                                task.status === 'success' ? 'badge-success' :
-                                'badge-error'
-                              }`}>
-                                {task.status}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  {/* Async task status removed - using OpenAI-compatible synchronous API */}
                 </div>
               </div>
             )}

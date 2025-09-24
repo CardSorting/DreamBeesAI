@@ -129,29 +129,52 @@ async def periodic_cleanup():
             logger.error(f"❌ Periodic cleanup task error: {e}")
             # Continue running even if there's an error
 
-# Pydantic models for request/response validation
+# OpenAI-style Pydantic models for request/response validation
 class ImageGenerationRequest(BaseModel):
-    """Request model for image generation."""
-    prompt: str = Field(..., description="Text prompt for image generation", min_length=1, max_length=1000)
-    negative_prompt: Optional[str] = Field(None, description="Negative prompt", max_length=1000)
-    width: int = Field(512, description="Image width", ge=64, le=2048)
-    height: int = Field(512, description="Image height", ge=64, le=2048)
+    """OpenAI-style request model for image generation."""
+    model: str = Field(..., description="The model to use for image generation", example="dreamfast-sdxl-1.0")
+    prompt: str = Field(..., description="A text description of the desired image(s)", min_length=1, max_length=4000)
+    n: int = Field(1, description="The number of images to generate", ge=1, le=10)
+    size: str = Field("1024x1024", description="The size of the generated images", pattern="^(256x256|512x512|1024x1024|1024x1792|1792x1024)$")
+    response_format: str = Field("url", description="The format in which the generated images are returned", pattern="^(url|b64_json)$")
+    quality: str = Field("standard", description="The quality of the image that will be generated", pattern="^(standard|hd)$")
+    style: Optional[str] = Field(None, description="The style of the generated images", pattern="^(vivid|natural)$")
+    user: Optional[str] = Field(None, description="A unique identifier representing your end-user", max_length=100)
+    
+    # DreamFast-specific parameters (extended from OpenAI format)
+    negative_prompt: Optional[str] = Field(None, description="Negative prompt to avoid certain elements", max_length=1000)
     num_inference_steps: int = Field(20, description="Number of inference steps", ge=1, le=100)
     guidance_scale: float = Field(7.0, description="CFG guidance scale", ge=1.0, le=20.0)
     seed: Optional[int] = Field(None, description="Random seed for reproducibility")
     scheduler: str = Field("DPM++ 2M", description="Sampling scheduler")
-    model_name: Optional[str] = Field(None, description="Model name to use")
     lora_scale: Optional[float] = Field(None, description="LoRA scale for SDXL models", ge=-3.0, le=3.0)
     return_image: bool = Field(True, description="Return base64 encoded image")
     return_metadata: bool = Field(True, description="Return generation metadata")
 
-    @validator('width', 'height')
-    def validate_dimensions(cls, v):
-        """Ensure dimensions are multiples of 8."""
-        if v % 8 != 0:
-            # Round down to nearest multiple of 8
-            v = (v // 8) * 8
+    @validator('size')
+    def validate_size(cls, v):
+        """Validate size format and convert to width/height."""
+        valid_sizes = {
+            "256x256": (256, 256),
+            "512x512": (512, 512), 
+            "1024x1024": (1024, 1024),
+            "1024x1792": (1024, 1792),
+            "1792x1024": (1792, 1024)
+        }
+        if v not in valid_sizes:
+            raise ValueError(f"Invalid size. Must be one of: {', '.join(valid_sizes.keys())}")
         return v
+
+    def get_dimensions(self):
+        """Extract width and height from size string."""
+        size_map = {
+            "256x256": (256, 256),
+            "512x512": (512, 512),
+            "1024x1024": (1024, 1024),
+            "1024x1792": (1024, 1792),
+            "1792x1024": (1792, 1024)
+        }
+        return size_map.get(self.size, (1024, 1024))
 
 class ModelSwitchRequest(BaseModel):
     """Request model for switching models."""
@@ -159,11 +182,22 @@ class ModelSwitchRequest(BaseModel):
 
 
 class ImageGenerationResponse(BaseModel):
-    """Response model for image generation."""
-    success: bool
-    image_data: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
+    """OpenAI-style response model for image generation."""
+    created: int = Field(..., description="The Unix timestamp of when the image was created")
+    data: List[Dict[str, Any]] = Field(..., description="List of generated images")
+    
+class ImageData(BaseModel):
+    """Individual image data in OpenAI format."""
+    url: Optional[str] = Field(None, description="The URL of the generated image")
+    b64_json: Optional[str] = Field(None, description="The base64-encoded JSON of the generated image")
+    revised_prompt: Optional[str] = Field(None, description="The prompt that was used to generate the image, if there was a revision to the prompt")
+
+class DreamFastImageGenerationResponse(BaseModel):
+    """Extended response model with DreamFast-specific metadata."""
+    created: int = Field(..., description="The Unix timestamp of when the image was created")
+    data: List[ImageData] = Field(..., description="List of generated images")
+    usage: Optional[Dict[str, Any]] = Field(None, description="Usage statistics")
+    metadata: Optional[Dict[str, Any]] = Field(None, description="DreamFast-specific generation metadata")
 
 class ModelInfo(BaseModel):
     """Model information model."""
@@ -231,31 +265,7 @@ class HistoryResponse(BaseModel):
     count: Optional[int] = None
     error: Optional[str] = None
 
-class TaskSubmissionResponse(BaseModel):
-    """Response model for task submission."""
-    success: bool
-    task_id: str
-    message: str
-    queue_position: Optional[int] = None
-    estimated_wait_time: Optional[int] = None
-    error: Optional[str] = None
-
-class TaskStatusResponse(BaseModel):
-    """Response model for task status."""
-    success: bool
-    task_id: str
-    status: str
-    progress: Optional[Dict[str, Any]] = None
-    result: Optional[Dict[str, Any]] = None
-    error: Optional[str] = None
-
-class QueueStatusResponse(BaseModel):
-    """Response model for queue status."""
-    success: bool
-    queue_stats: Optional[Dict[str, Any]] = None
-    active_tasks: Optional[List[Dict[str, Any]]] = None
-    pending_tasks: Optional[List[Dict[str, Any]]] = None
-    error: Optional[str] = None
+# Legacy response models removed - using OpenAI-compatible format only
 
 class ModelUploadResponse(BaseModel):
     """Response model for model upload."""
@@ -609,231 +619,257 @@ async def delete_model(model_name: str):
         logger.error(f"Failed to delete model {model_name}: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to delete model: {str(e)}")
 
-@app.post("/generate", response_model=TaskSubmissionResponse)
-async def submit_generation_task_endpoint(
+# OpenAI-style API endpoints
+@app.post("/v1/images/generations", response_model=DreamFastImageGenerationResponse)
+async def create_image_generation(
     request: ImageGenerationRequest,
     session_id: str = Depends(get_current_session)
 ):
-    """Submit an image generation task to the queue."""
+    """Create images using OpenAI-compatible API format."""
     try:
-        logger.info(f"Submitting image generation task with prompt: {request.prompt[:50]}...")
+        logger.info(f"OpenAI-style image generation request: {request.prompt[:50]}...")
         
-        # Convert request to dict for task executor
-        request_data = request.dict()
+        # Extract dimensions from size
+        width, height = request.get_dimensions()
         
-        # Submit task to task executor
-        task_id = submit_generation_task(request_data, session_id)
-        
-        # Get queue stats to estimate position
-        queue_stats = get_queue_stats()
-        
-        # Calculate estimated queue position (simplified)
-        queue_position = queue_stats.get('pending', 0) + 1
-        estimated_wait_time = queue_position * 30  # Rough estimate: 30 seconds per task
-        
-        logger.info(f"Task {task_id} submitted successfully, queue position: {queue_position}")
-        
-        return TaskSubmissionResponse(
-            success=True,
-            task_id=task_id,
-            message=f"Generation task submitted successfully. Queue position: {queue_position}",
-            queue_position=queue_position,
-            estimated_wait_time=estimated_wait_time
-        )
-        
-    except Exception as e:
-        logger.error(f"Failed to submit generation task: {e}")
-        return TaskSubmissionResponse(
-            success=False,
-            task_id="",
-            message="Failed to submit generation task",
-            error=str(e)
-        )
-
-@app.get("/task/{task_id}/status", response_model=TaskStatusResponse)
-async def get_task_status_endpoint(task_id: str):
-    """Get the status of a specific task."""
-    try:
-        # Get task status from task executor
-        task_status = get_task_status(task_id)
-        
-        # Get task record from memory storage
-        task_record = await get_task_record(task_id)
-        
-        # Handle case where task is not found
-        if task_status["state"] == "NOT_FOUND":
-            logger.warning(f"Task {task_id} not found in task executor")
-            return TaskStatusResponse(
-                success=False,
-                task_id=task_id,
-                status="not_found",
-                error="Task not found. Please submit a new generation request."
-            )
-        
-        if not task_record:
-            raise HTTPException(status_code=404, detail="Task not found")
-        
-        # Prepare response
-        response_data = {
-            "success": True,
-            "task_id": task_id,
-            "status": task_status["state"].lower(),
-            "progress": task_status.get("info", {}),
-            "result": task_status.get("result")
+        # Convert OpenAI-style request to internal format
+        internal_request = {
+            "prompt": request.prompt,
+            "negative_prompt": request.negative_prompt,
+            "width": width,
+            "height": height,
+            "num_inference_steps": request.num_inference_steps,
+            "guidance_scale": request.guidance_scale,
+            "seed": request.seed,
+            "scheduler": request.scheduler,
+            "model_name": request.model,
+            "lora_scale": request.lora_scale,
+            "return_image": True,
+            "return_metadata": True
         }
         
-        # Add additional info from database record
-        if task_record:
-            response_data["progress"]["created_at"] = task_record.created_at.isoformat()
-            if task_record.started_at:
-                response_data["progress"]["started_at"] = task_record.started_at.isoformat()
-            if task_record.completed_at:
-                response_data["progress"]["completed_at"] = task_record.completed_at.isoformat()
+        # Submit task to task executor
+        task_id = submit_generation_task(internal_request, session_id)
         
-        return TaskStatusResponse(**response_data)
+        # Wait for completion (for OpenAI compatibility, we'll wait synchronously)
+        max_wait_time = 10 * 60  # 10 minutes
+        poll_interval = 2  # 2 seconds
+        start_time = time.time()
+        
+        while time.time() - start_time < max_wait_time:
+            task_status = get_task_status(task_id)
+            
+            if task_status["state"] == "SUCCESS" and task_status.get("result"):
+                result = task_status["result"]
+                
+                # Create OpenAI-style response
+                created_timestamp = int(time.time())
+                image_data_list = []
+                
+                # Generate the requested number of images (for now, just one)
+                for i in range(request.n):
+                    image_data = ImageData()
+                    
+                    if request.response_format == "url":
+                        # Save image and return URL
+                        timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
+                        filename = f"dreamfast-{timestamp}-{i}.png"
+                        image_path = f"/public/generated/{filename}"
+                        
+                        # Save image to public directory
+                        generated_dir = frontend_public_path / "generated"
+                        generated_dir.mkdir(parents=True, exist_ok=True)
+                        
+                        image = base64_to_image(result["image_data"])
+                        file_path = generated_dir / filename
+                        image.save(file_path, "PNG")
+                        
+                        image_data.url = image_path
+                    else:  # b64_json
+                        image_data.b64_json = result["image_data"]
+                    
+                    image_data_list.append(image_data.dict())
+                
+                # Create usage statistics
+                usage_stats = {
+                    "prompt_tokens": len(request.prompt.split()),
+                    "completion_tokens": 0,  # Not applicable for images
+                    "total_tokens": len(request.prompt.split())
+                }
+                
+                # Create metadata
+                metadata = {
+                    "inference_time": result.get("inference_time", 0),
+                    "total_time": result.get("total_time", 0),
+                    "memory_usage_mb": result.get("memory_usage_mb", 0),
+                    "seed_used": result.get("seed_used"),
+                    "model_used": request.model,
+                    "task_id": task_id
+                }
+                
+                response = DreamFastImageGenerationResponse(
+                    created=created_timestamp,
+                    data=image_data_list,
+                    usage=usage_stats,
+                    metadata=metadata
+                )
+                
+                # Add OpenAI-style headers
+                headers = {
+                    "X-RateLimit-Limit": "100",
+                    "X-RateLimit-Remaining": "99",
+                    "X-RateLimit-Reset": str(int(time.time()) + 3600),
+                    "X-Request-ID": str(uuid.uuid4()),
+                    "OpenAI-Version": "2024-02-15-preview"
+                }
+                
+                return JSONResponse(
+                    content=response.dict(),
+                    headers=headers
+                )
+                
+            elif task_status["state"] == "FAILURE":
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Image generation failed: {task_status.get('error', 'Unknown error')}"
+                )
+            
+            # Wait before next poll
+            await asyncio.sleep(poll_interval)
+        
+        raise HTTPException(
+            status_code=408,
+            detail="Image generation timeout"
+        )
         
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Failed to get task status for {task_id}: {e}")
-        return TaskStatusResponse(
-            success=False,
-            task_id=task_id,
-            status="error",
-            error=str(e)
+        logger.error(f"Failed to create image generation: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Internal server error: {str(e)}"
         )
 
-@app.get("/queue/status", response_model=QueueStatusResponse)
-async def get_queue_status_endpoint():
-    """Get current queue status and statistics."""
-    try:
-        # Get queue stats from task executor
-        executor_stats = get_queue_stats()
-        
-        # Get queue stats from memory
-        memory_stats = await get_memory_queue_stats()
-        
-        # Get recent tasks
-        recent_tasks = []
-        # Note: This would need to be implemented to get recent tasks from memory storage
-        
-        response_data = {
-            "success": True,
-            "queue_stats": {
-                "executor": executor_stats,
-                "memory": memory_stats,
-                "total_pending": memory_stats.get('pending', 0),
-                "total_active": memory_stats.get('started', 0),
-                "total_completed": memory_stats.get('success', 0),
-                "total_failed": memory_stats.get('failure', 0)
-            },
-            "active_tasks": recent_tasks,
-            "pending_tasks": recent_tasks
-        }
-        
-        return QueueStatusResponse(**response_data)
-        
-    except Exception as e:
-        logger.error(f"Failed to get queue status: {e}")
-        return QueueStatusResponse(
-            success=False,
-            error=str(e)
-        )
 
-@app.get("/session/{session_id}/tasks", response_model=QueueStatusResponse)
-async def get_session_tasks_endpoint(session_id: str, limit: int = 20):
-    """Get tasks for a specific session."""
-    try:
-        # Get tasks for session
-        tasks = await get_session_tasks(session_id, limit)
-        
-        # Convert to response format
-        task_list = []
-        for task in tasks:
-            task_list.append({
-                "task_id": task.task_id,
-                "task_type": task.task_type,
-                "status": task.status,
-                "created_at": task.created_at.isoformat(),
-                "started_at": task.started_at.isoformat() if task.started_at else None,
-                "completed_at": task.completed_at.isoformat() if task.completed_at else None,
-                "request_data": task.request_data,
-                "result_data": task.result_data,
-                "error_message": task.error_message
-            })
-        
-        return QueueStatusResponse(
-            success=True,
-            queue_stats={"session_tasks": len(task_list)},
-            active_tasks=task_list,
-            pending_tasks=task_list
-        )
-        
-    except Exception as e:
-        logger.error(f"Failed to get session tasks for {session_id}: {e}")
-        return QueueStatusResponse(
-            success=False,
-            error=str(e)
-        )
+# Task management endpoints removed - using OpenAI-compatible synchronous API only
 
-@app.post("/generate/stream")
-async def generate_image_stream(
+@app.post("/v1/images/generations/stream")
+async def create_image_generation_stream(
     request: ImageGenerationRequest,
-    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline),
     session_id: str = Depends(get_current_session)
 ):
-    """Generate image with streaming progress updates."""
+    """Create images with streaming progress updates using OpenAI-compatible format."""
     async def generate_with_progress():
         try:
             # Send initial status
             yield f"data: {json.dumps({'status': 'starting', 'message': 'Initializing generation...'})}\n\n"
             
-            # Generate image
-            result = await pipeline.generate_image(
-                prompt=request.prompt,
-                negative_prompt=request.negative_prompt,
-                width=request.width,
-                height=request.height,
-                num_inference_steps=request.num_inference_steps,
-                guidance_scale=request.guidance_scale,
-                seed=request.seed,
-                scheduler=request.scheduler,
-                model_name=request.model_name,
-                lora_scale=request.lora_scale,
-            )
+            # Extract dimensions from size
+            width, height = request.get_dimensions()
             
-            # Send progress updates
-            yield f"data: {json.dumps({'status': 'inference_complete', 'message': 'Inference completed'})}\n\n"
-            
-            # Prepare metadata for generation record
-            metadata = {
-                "inference_time": result["inference_time"],
-                "total_time": result["total_time"],
-                "memory_usage_mb": result["memory_usage_mb"],
-                "peak_memory_mb": result["peak_memory_mb"],
-                "seed_used": result["seed_used"],
-                "actual_dimensions": result["actual_dimensions"],
-                "parameters": result["parameters"]
+            # Convert OpenAI-style request to internal format
+            internal_request = {
+                "prompt": request.prompt,
+                "negative_prompt": request.negative_prompt,
+                "width": width,
+                "height": height,
+                "num_inference_steps": request.num_inference_steps,
+                "guidance_scale": request.guidance_scale,
+                "seed": request.seed,
+                "scheduler": request.scheduler,
+                "model_name": request.model,
+                "lora_scale": request.lora_scale,
+                "return_image": True,
+                "return_metadata": True
             }
             
-            # Save generation record to session history (automatic saving)
-            image_data = image_to_base64(result["image"]) if request.return_image else None
-            await save_generation_to_session(
-                session_id,
-                request,
-                metadata,
-                image_data
-            )
+            # Submit task to task executor
+            task_id = submit_generation_task(internal_request, session_id)
             
-            # Send final result
-            final_response = {
-                "status": "complete",
-                "success": True,
-                "image_data": image_data,
-                "metadata": metadata if request.return_metadata else None
-            }
+            # Wait for completion with progress updates
+            max_wait_time = 10 * 60  # 10 minutes
+            poll_interval = 2  # 2 seconds
+            start_time = time.time()
             
-            yield f"data: {json.dumps(final_response)}\n\n"
+            while time.time() - start_time < max_wait_time:
+                task_status = get_task_status(task_id)
+                
+                if task_status["state"] == "SUCCESS" and task_status.get("result"):
+                    result = task_status["result"]
+                    
+                    # Send progress updates
+                    yield f"data: {json.dumps({'status': 'inference_complete', 'message': 'Inference completed'})}\n\n"
+                    
+                    # Create OpenAI-style response
+                    created_timestamp = int(time.time())
+                    image_data_list = []
+                    
+                    # Generate the requested number of images (for now, just one)
+                    for i in range(request.n):
+                        image_data = ImageData()
+                        
+                        if request.response_format == "url":
+                            # Save image and return URL
+                            timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
+                            filename = f"dreamfast-{timestamp}-{i}.png"
+                            image_path = f"/public/generated/{filename}"
+                            
+                            # Save image to public directory
+                            generated_dir = frontend_public_path / "generated"
+                            generated_dir.mkdir(parents=True, exist_ok=True)
+                            
+                            image = base64_to_image(result["image_data"])
+                            file_path = generated_dir / filename
+                            image.save(file_path, "PNG")
+                            
+                            image_data.url = image_path
+                        else:  # b64_json
+                            image_data.b64_json = result["image_data"]
+                        
+                        image_data_list.append(image_data.dict())
+                    
+                    # Create usage statistics
+                    usage_stats = {
+                        "prompt_tokens": len(request.prompt.split()),
+                        "completion_tokens": 0,  # Not applicable for images
+                        "total_tokens": len(request.prompt.split())
+                    }
+                    
+                    # Create metadata
+                    metadata = {
+                        "inference_time": result.get("inference_time", 0),
+                        "total_time": result.get("total_time", 0),
+                        "memory_usage_mb": result.get("memory_usage_mb", 0),
+                        "seed_used": result.get("seed_used"),
+                        "model_used": request.model,
+                        "task_id": task_id
+                    }
+                    
+                    # Send final result
+                    final_response = {
+                        "status": "complete",
+                        "created": created_timestamp,
+                        "data": image_data_list,
+                        "usage": usage_stats,
+                        "metadata": metadata
+                    }
+                    
+                    yield f"data: {json.dumps(final_response)}\n\n"
+                    return
+                    
+                elif task_status["state"] == "FAILURE":
+                    error_msg = task_status.get("error", "Unknown error")
+                    yield f"data: {json.dumps({'status': 'error', 'error': f'Image generation failed: {error_msg}'})}\n\n"
+                    return
+                
+                # Send progress update
+                yield f"data: {json.dumps({'status': 'processing', 'message': 'Generating image...', 'task_id': task_id})}\n\n"
+                
+                # Wait before next poll
+                await asyncio.sleep(poll_interval)
+            
+            yield f"data: {json.dumps({'status': 'error', 'error': 'Image generation timeout'})}\n\n"
             
         except Exception as e:
             logger.error(f"Streaming generation failed: {e}")
@@ -1366,50 +1402,62 @@ async def cleanup_resources(pipeline: ProductionDiffusionPipeline = Depends(get_
         logger.error(f"Cleanup failed: {e}")
         raise HTTPException(status_code=500, detail=f"Cleanup failed: {str(e)}")
 
-@app.post("/tasks/cleanup")
-async def cleanup_tasks():
-    """Clean up completed and failed tasks from memory storage."""
-    try:
-        from inmemory_task_storage import task_storage
-        
-        # Get all tasks
-        all_tasks = task_storage.get_all_tasks()
-        
-        # Count tasks to clean up (completed and failed)
-        cleanup_count = 0
-        for task in all_tasks:
-            if task.status in ['success', 'failure']:
-                task_storage.delete_task(task.task_id)
-                cleanup_count += 1
-        
-        logger.info(f"Cleaned up {cleanup_count} completed/failed tasks")
-        
-        return {
-            "success": True,
-            "message": f"Cleaned up {cleanup_count} completed/failed tasks",
-            "cleaned_count": cleanup_count
-        }
-        
-    except Exception as e:
-        logger.error(f"Failed to cleanup tasks: {e}")
-        return {"success": False, "error": str(e)}
+# Task cleanup endpoint removed - using OpenAI-compatible synchronous API only
 
-# Error handlers
+# OpenAI-style error response model
+class OpenAIError(BaseModel):
+    """OpenAI-style error response."""
+    error: Dict[str, Any]
+
+# Error handlers with OpenAI-style responses
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request, exc):
-    """Handle HTTP exceptions."""
+    """Handle HTTP exceptions with OpenAI-style error format."""
+    error_response = {
+        "error": {
+            "message": exc.detail,
+            "type": "invalid_request_error",
+            "code": None,
+            "param": None
+        }
+    }
+    
+    # Add rate limiting headers for OpenAI compatibility
+    headers = {
+        "X-RateLimit-Limit": "100",
+        "X-RateLimit-Remaining": "99", 
+        "X-RateLimit-Reset": str(int(time.time()) + 3600),
+        "X-Request-ID": str(uuid.uuid4())
+    }
+    
     return JSONResponse(
         status_code=exc.status_code,
-        content={"success": False, "error": exc.detail, "status_code": exc.status_code}
+        content=error_response,
+        headers=headers
     )
 
 @app.exception_handler(Exception)
 async def general_exception_handler(request, exc):
-    """Handle general exceptions."""
+    """Handle general exceptions with OpenAI-style error format."""
     logger.error(f"Unhandled exception: {exc}")
+    
+    error_response = {
+        "error": {
+            "message": "Internal server error",
+            "type": "server_error", 
+            "code": "internal_error",
+            "param": None
+        }
+    }
+    
+    headers = {
+        "X-Request-ID": str(uuid.uuid4())
+    }
+    
     return JSONResponse(
         status_code=500,
-        content={"success": False, "error": "Internal server error", "detail": str(exc)}
+        content=error_response,
+        headers=headers
     )
 
 # Startup and shutdown events

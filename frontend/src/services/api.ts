@@ -1,7 +1,5 @@
 import axios, { AxiosResponse } from 'axios'
 import {
-  ImageGenerationRequest,
-  ImageGenerationResponse,
   ModelsResponse,
   ModelSwitchRequest,
   ModelSwitchResponse,
@@ -62,52 +60,7 @@ export interface HistoryResponse {
   error?: string
 }
 
-// Task management types
-export interface TaskSubmissionResponse {
-  success: boolean
-  task_id: string
-  message: string
-  queue_position?: number
-  estimated_wait_time?: number
-  error?: string
-}
-
-export interface TaskStatusResponse {
-  success: boolean
-  task_id: string
-  status: string
-  progress?: Record<string, any>
-  result?: Record<string, any>
-  error?: string
-}
-
-export interface QueueStatusResponse {
-  success: boolean
-  queue_stats?: Record<string, any>
-  active_tasks?: Array<{
-    task_id: string
-    task_type: string
-    status: string
-    created_at: string
-    started_at?: string
-    completed_at?: string
-    request_data?: Record<string, any>
-    result_data?: Record<string, any>
-    error_message?: string
-  }>
-  pending_tasks?: Array<{
-    task_id: string
-    task_type: string
-    status: string
-    created_at: string
-    started_at?: string
-    completed_at?: string
-    request_data?: Record<string, any>
-    result_data?: Record<string, any>
-    error_message?: string
-  }>
-  error?: string
-}
+// Legacy task management types removed - using OpenAI-compatible API only
 
 // Model upload types
 export interface ModelUploadResponse {
@@ -236,52 +189,104 @@ export class DreamFastAPI {
     return response.data
   }
 
-  // Image Generation (Async Task Submission)
-  static async submitGenerationTask(request: ImageGenerationRequest): Promise<TaskSubmissionResponse> {
-    const response = await api.post<TaskSubmissionResponse>('/generate', request)
+  // OpenAI-style Image Generation
+  static async createImageGeneration(request: {
+    model: string
+    prompt: string
+    n?: number
+    size?: string
+    response_format?: 'url' | 'b64_json'
+    quality?: 'standard' | 'hd'
+    style?: 'vivid' | 'natural'
+    user?: string
+    negative_prompt?: string
+    num_inference_steps?: number
+    guidance_scale?: number
+    seed?: number
+    scheduler?: string
+    lora_scale?: number
+  }): Promise<{
+    created: number
+    data: Array<{
+      url?: string
+      b64_json?: string
+      revised_prompt?: string
+    }>
+    usage?: {
+      prompt_tokens: number
+      completion_tokens: number
+      total_tokens: number
+    }
+    metadata?: Record<string, any>
+  }> {
+    const response = await api.post('/v1/images/generations', request)
     return response.data
   }
 
-  // Legacy synchronous generation (for backward compatibility)
-  static async generateImage(request: ImageGenerationRequest): Promise<ImageGenerationResponse> {
-    // Submit task and wait for completion
-    const taskResponse = await this.submitGenerationTask(request)
-    if (!taskResponse.success) {
-      throw new Error(taskResponse.error || 'Failed to submit generation task')
-    }
-
-    // Poll for completion
-    const taskId = taskResponse.task_id
-    const maxWaitTime = 10 * 60 * 1000 // 10 minutes
-    const pollInterval = 2000 // 2 seconds
-    const startTime = Date.now()
-
-    while (Date.now() - startTime < maxWaitTime) {
-      const status = await this.getTaskStatus(taskId)
+  // OpenAI-compatible image generation (primary method)
+  static async generateImage(request: {
+    model: string
+    prompt: string
+    n?: number
+    size?: string
+    response_format?: 'url' | 'b64_json'
+    quality?: 'standard' | 'hd'
+    style?: 'vivid' | 'natural'
+    user?: string
+    negative_prompt?: string
+    num_inference_steps?: number
+    guidance_scale?: number
+    seed?: number
+    scheduler?: string
+    lora_scale?: number
+  }): Promise<{
+    success: boolean
+    image_data?: string
+    metadata?: Record<string, any>
+    error?: string
+  }> {
+    try {
+      const response = await this.createImageGeneration(request)
       
-      if (status.status === 'success' && status.result) {
-        return {
-          success: true,
-          image_data: status.result.image_data,
-          metadata: status.result.metadata
-        }
-      } else if (status.status === 'failure') {
-        throw new Error(status.error || 'Generation failed')
+      // Convert OpenAI response to legacy format for compatibility
+      const imageData = response.data[0]
+      const imageUrl = imageData.url
+      const base64Data = imageData.b64_json
+      
+      return {
+        success: true,
+        image_data: base64Data || imageUrl,
+        metadata: response.metadata
       }
-
-      // Wait before next poll
-      await new Promise(resolve => setTimeout(resolve, pollInterval))
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Generation failed'
+      }
     }
-
-    throw new Error('Generation timeout')
   }
 
-  // Streaming Generation
+  // OpenAI-compatible Streaming Generation
   static async generateImageStream(
-    request: ImageGenerationRequest,
+    request: {
+      model: string
+      prompt: string
+      n?: number
+      size?: string
+      response_format?: 'url' | 'b64_json'
+      quality?: 'standard' | 'hd'
+      style?: 'vivid' | 'natural'
+      user?: string
+      negative_prompt?: string
+      num_inference_steps?: number
+      guidance_scale?: number
+      seed?: number
+      scheduler?: string
+      lora_scale?: number
+    },
     onProgress: (progress: any) => void
   ): Promise<void> {
-    const response = await fetch('/api/generate/stream', {
+    const response = await fetch('/api/v1/images/generations/stream', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -332,21 +337,7 @@ export class DreamFastAPI {
   }
 
 
-  // Task Management Methods
-  static async getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
-    const response = await api.get<TaskStatusResponse>(`/task/${taskId}/status`)
-    return response.data
-  }
-
-  static async getQueueStatus(): Promise<QueueStatusResponse> {
-    const response = await api.get<QueueStatusResponse>('/queue/status')
-    return response.data
-  }
-
-  static async getSessionTasks(sessionId: string, limit: number = 20): Promise<QueueStatusResponse> {
-    const response = await api.get<QueueStatusResponse>(`/session/${sessionId}/tasks?limit=${limit}`)
-    return response.data
-  }
+  // Task management methods removed - using OpenAI-compatible synchronous API only
 
   // Utility Methods
   static async cleanup(): Promise<void> {
