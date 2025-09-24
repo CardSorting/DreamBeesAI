@@ -431,16 +431,17 @@ async def save_generation_to_session(
                 image_path = None
         
         # Prepare generation data
+        width, height = request.get_dimensions()
         generation_data = {
             "prompt": request.prompt,
             "negative_prompt": request.negative_prompt,
-            "width": request.width,
-            "height": request.height,
+            "width": width,
+            "height": height,
             "num_inference_steps": request.num_inference_steps,
             "guidance_scale": request.guidance_scale,
             "seed": request.seed,
             "scheduler": request.scheduler,
-            "model_name": request.model_name,
+            "model_name": request.model,
             "lora_scale": request.lora_scale,
             "image_path": image_path,
             "metadata": metadata

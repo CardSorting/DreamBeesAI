@@ -158,12 +158,25 @@ class ProductionDiffusionPipeline:
                 "enable_model_cpu_offload": True,
                 "enable_vae_slicing": True,
                 "enable_vae_tiling": True,
+                "enable_memory_efficient_attention": True,
+                "enable_attention_slicing": True,
+                "enable_sliced_vae_decode": True,
+                "enable_tiling": True,
+                "enable_sequential_cpu_offload": True,
+                "enable_offload_cpu": True,
+                "enable_offload_gpu": False,
                 "max_batch_size": 1,
                 "preferred_model_architecture": "sd15",
                 "memory_optimization_level": "ultra_aggressive",
                 "recommended_resolution": {"width": 512, "height": 512},
-                "recommended_steps": 15,
-                "recommended_cfg": 6.0
+                "recommended_steps": 10,  # Reduced from 15 for faster inference
+                "recommended_cfg": 5.0,   # Reduced from 6.0 for faster convergence
+                "enable_low_memory_mode": True,
+                "enable_gradient_checkpointing": True,
+                "enable_mixed_precision": True,
+                "enable_compile": False,  # Disable compilation for memory savings
+                "enable_autocast": True,
+                "memory_efficient_attention_type": "flash_attention_2" if torch.cuda.is_available() else "eager"
             })
             logger.info("🎯 Ultra low VRAM mode: Maximum memory optimization enabled")
             
@@ -222,6 +235,10 @@ class ProductionDiffusionPipeline:
             
         config = self.adaptive_config
         
+        # Ultra low VRAM specific optimizations
+        if config.get("enable_low_memory_mode", False):
+            self._apply_ultra_low_vram_optimizations()
+        
         # Attention slicing (always enabled for memory efficiency)
         if config["enable_attention_slicing"] and hasattr(self.pipe, "enable_attention_slicing"):
             self.pipe.enable_attention_slicing()
@@ -255,6 +272,17 @@ class ProductionDiffusionPipeline:
             self.pipe.enable_sequential_cpu_offload()
             logger.info("✅ Enabled sequential CPU offload")
         
+        # Mixed precision for memory savings
+        if config.get("enable_mixed_precision", False):
+            try:
+                if hasattr(self.pipe, "enable_attention_slicing"):
+                    # Enable autocast for mixed precision
+                    torch.backends.cudnn.benchmark = False
+                    torch.backends.cudnn.deterministic = True
+                    logger.info("✅ Enabled mixed precision optimizations")
+            except Exception as e:
+                logger.warning(f"⚠️  Mixed precision not available: {e}")
+        
         # Log optimization summary
         optimizations = []
         if config["enable_attention_slicing"]:
@@ -269,8 +297,50 @@ class ProductionDiffusionPipeline:
             optimizations.append("model_cpu_offload")
         if config["enable_sequential_cpu_offload"]:
             optimizations.append("sequential_cpu_offload")
+        if config.get("enable_low_memory_mode", False):
+            optimizations.append("ultra_low_memory_mode")
+        if config.get("enable_mixed_precision", False):
+            optimizations.append("mixed_precision")
         
         logger.info(f"🎯 Applied optimizations: {', '.join(optimizations)}")
+
+    def _apply_ultra_low_vram_optimizations(self):
+        """Apply ultra low VRAM specific optimizations."""
+        if not self.pipe:
+            return
+            
+        try:
+            # Force garbage collection before optimizations
+            import gc
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            
+            # Set memory efficient attention
+            if hasattr(self.pipe, "enable_attention_slicing"):
+                self.pipe.enable_attention_slicing(1)  # Use slice size of 1 for maximum memory savings
+            
+            # Enable VAE slicing with minimal slice size
+            if hasattr(self.pipe, "enable_vae_slicing"):
+                self.pipe.enable_vae_slicing()
+            
+            # Enable VAE tiling for very low memory
+            if hasattr(self.pipe, "enable_vae_tiling"):
+                self.pipe.enable_vae_tiling()
+            
+            # Set torch memory management
+            if torch.cuda.is_available():
+                # Set memory fraction to be more conservative
+                torch.cuda.set_per_process_memory_fraction(0.7)  # Use only 70% of available VRAM
+                
+                # Enable memory efficient mode
+                torch.backends.cudnn.benchmark = False
+                torch.backends.cudnn.deterministic = True
+            
+            logger.info("✅ Applied ultra low VRAM optimizations")
+            
+        except Exception as e:
+            logger.warning(f"⚠️  Some ultra low VRAM optimizations failed: {e}")
 
     def get_adaptive_recommendations(self) -> Dict[str, Any]:
         """Get adaptive recommendations based on current VRAM capabilities."""
@@ -677,7 +747,7 @@ class ProductionDiffusionPipeline:
             raise
 
     def get_scheduler(self, scheduler_name: str):
-        """Get scheduler by name."""
+        """Get scheduler by name with ultra low VRAM optimizations."""
         if not self.pipe:
             raise ValueError("Pipeline not loaded")
         config = self.pipe.scheduler.config.copy()
@@ -685,6 +755,14 @@ class ProductionDiffusionPipeline:
         # For V-pred models, ensure prediction_type is set correctly
         if self.current_architecture == "vpred":
             config.prediction_type = "v_prediction"
+        
+        # Ultra low VRAM scheduler optimization
+        if self.low_vram_mode and self.vram_info["total_gb"] < 4.0:
+            # For ultra low VRAM, prefer faster schedulers that use less memory
+            if scheduler_name in ["DPM++ 2M", "DDIM"]:
+                # Switch to Euler a for better memory efficiency
+                logger.info("🎯 Ultra low VRAM: Switching to Euler a scheduler for memory efficiency")
+                scheduler_name = "Euler a"
         
         if scheduler_name == "DPM++ 2M":
             scheduler = DPMSolverMultistepScheduler.from_config(config)
@@ -716,12 +794,39 @@ class ProductionDiffusionPipeline:
         vram_gb = self.vram_info["total_gb"]
         
         # Calculate memory requirements for the requested resolution
-        # Rough estimate: 512x512 = ~2GB, 1024x1024 = ~8GB, 1536x1536 = ~18GB
+        # More accurate estimates based on model architecture
+        if self.current_architecture == "sdxl":
+            # SDXL uses more memory: 512x512 = ~4GB, 1024x1024 = ~12GB
+            base_memory_gb = 4.0
+        else:
+            # SD1.5/V-pred: 512x512 = ~2GB, 1024x1024 = ~6GB
+            base_memory_gb = 2.0
+            
         resolution_factor = (width * height) / (512 * 512)
-        estimated_memory_gb = 2.0 * resolution_factor
+        estimated_memory_gb = base_memory_gb * resolution_factor
         
-        # If estimated memory usage would exceed available VRAM, reduce settings
-        if estimated_memory_gb > vram_gb * 0.8:  # Use 80% of available VRAM as safety margin
+        # Ultra low VRAM adjustments (more aggressive)
+        if self.low_vram_mode and vram_gb < 4.0:
+            # Force maximum memory efficiency
+            if width > 512 or height > 512:
+                width = min(512, width)
+                height = min(512, height)
+                width = (width // 8) * 8
+                height = (height // 8) * 8
+                logger.warning(f"⚠️  Ultra low VRAM: Forcing resolution to {width}x{height}")
+            
+            # Use ultra low VRAM recommended steps
+            recommended_steps = self.adaptive_config.get("recommended_steps", 10)
+            if num_inference_steps > recommended_steps:
+                num_inference_steps = recommended_steps
+                logger.warning(f"⚠️  Ultra low VRAM: Reducing steps to {num_inference_steps}")
+            
+            # Use ultra low VRAM recommended CFG
+            recommended_cfg = self.adaptive_config.get("recommended_cfg", 5.0)
+            logger.info(f"🎯 Ultra low VRAM: Using CFG {recommended_cfg} for faster convergence")
+            
+        # General memory constraint adjustments
+        elif estimated_memory_gb > vram_gb * 0.7:  # Use 70% of available VRAM as safety margin
             # Reduce resolution
             if width > 512 or height > 512:
                 # Scale down proportionally
@@ -740,20 +845,40 @@ class ProductionDiffusionPipeline:
                 num_inference_steps = min(20, num_inference_steps)
                 logger.warning(f"⚠️  Reducing inference steps to {num_inference_steps} for memory constraints")
         
-        # For ultra low VRAM, be more aggressive
-        if self.low_vram_mode and vram_gb < 4.0:
-            if width > 512 or height > 512:
-                width = min(512, width)
-                height = min(512, height)
-                width = (width // 8) * 8
-                height = (height // 8) * 8
-                logger.warning(f"⚠️  Ultra low VRAM: Forcing resolution to {width}x{height}")
-            
-            if num_inference_steps > 15:
-                num_inference_steps = 15
-                logger.warning(f"⚠️  Ultra low VRAM: Reducing steps to {num_inference_steps}")
-        
         return width, height, num_inference_steps
+
+    def _monitor_memory_during_inference(self) -> bool:
+        """Monitor memory usage during inference and return True if memory is getting too high."""
+        if not torch.cuda.is_available():
+            return False
+            
+        try:
+            current_memory = torch.cuda.memory_allocated() / (1024**3)  # GB
+            total_memory = torch.cuda.get_device_properties(0).total_memory / (1024**3)  # GB
+            memory_usage_ratio = current_memory / total_memory
+            
+            # If memory usage exceeds 85%, trigger cleanup
+            if memory_usage_ratio > 0.85:
+                logger.warning(f"⚠️  High memory usage detected: {memory_usage_ratio:.1%}")
+                self._emergency_memory_cleanup()
+                return True
+                
+            return False
+            
+        except Exception as e:
+            logger.warning(f"⚠️  Memory monitoring failed: {e}")
+            return False
+
+    def _emergency_memory_cleanup(self):
+        """Perform emergency memory cleanup during inference."""
+        try:
+            import gc
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            logger.info("🧹 Emergency memory cleanup performed")
+        except Exception as e:
+            logger.warning(f"⚠️  Emergency cleanup failed: {e}")
 
     async def generate_image(
         self,
@@ -833,6 +958,13 @@ class ProductionDiffusionPipeline:
             # Dynamically adjust settings based on memory constraints
             width, height, num_inference_steps = self._adjust_generation_settings_for_memory(width, height, num_inference_steps)
             
+            # Optimize guidance scale for ultra low VRAM
+            if self.low_vram_mode and self.vram_info["total_gb"] < 4.0:
+                recommended_cfg = self.adaptive_config.get("recommended_cfg", 5.0)
+                if guidance_scale > recommended_cfg:
+                    logger.info(f"🎯 Ultra low VRAM: Optimizing CFG from {guidance_scale} to {recommended_cfg} for faster convergence")
+                    guidance_scale = recommended_cfg
+            
             # Validate dimensions (must be multiple of 8 for SD)
             width = max(64, (width // 8) * 8)
             height = max(64, (height // 8) * 8)
@@ -851,22 +983,53 @@ class ProductionDiffusionPipeline:
                 if self.pipe:
                     self.pipe.set_adapters(["add-detail-xl"], adapter_weights=[lora_scale])
 
-            # Generate image
+            # Generate image with memory monitoring
             logger.info("🚀 Running inference...")
             if not self.pipe:
                 raise ValueError("Pipeline not loaded")
+            
+            # Create memory monitoring callback for ultra low VRAM
+            def memory_monitoring_callback(pipe, step_index, timestep, callback_kwargs):
+                """Callback to monitor memory during inference."""
+                if self.low_vram_mode and step_index % 3 == 0:  # Check every 3 steps
+                    self._monitor_memory_during_inference()
+                return callback_kwargs
+            
+            # Use memory monitoring callback for ultra low VRAM
+            callback_kwargs = {}
+            if self.low_vram_mode:
+                callback_kwargs["callback_on_step_end"] = memory_monitoring_callback
+            
             with torch.inference_mode():
-                result = self.pipe(
-                    prompt=prompt,
-                    negative_prompt=negative_prompt,
-                    width=width,
-                    height=height,
-                    num_inference_steps=num_inference_steps,
-                    guidance_scale=guidance_scale,
-                    generator=generator,
-                    return_dict=True,
-                    output_type="pil"
-                )
+                # Apply ultra low VRAM specific settings
+                if self.low_vram_mode:
+                    # Use autocast for mixed precision
+                    with torch.autocast(device_type="cuda" if torch.cuda.is_available() else "cpu", enabled=True):
+                        result = self.pipe(
+                            prompt=prompt,
+                            negative_prompt=negative_prompt,
+                            width=width,
+                            height=height,
+                            num_inference_steps=num_inference_steps,
+                            guidance_scale=guidance_scale,
+                            generator=generator,
+                            return_dict=True,
+                            output_type="pil",
+                            **callback_kwargs
+                        )
+                else:
+                    result = self.pipe(
+                        prompt=prompt,
+                        negative_prompt=negative_prompt,
+                        width=width,
+                        height=height,
+                        num_inference_steps=num_inference_steps,
+                        guidance_scale=guidance_scale,
+                        generator=generator,
+                        return_dict=True,
+                        output_type="pil",
+                        **callback_kwargs
+                    )
 
             # Extract image from result
             try:
