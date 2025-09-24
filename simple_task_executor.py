@@ -26,7 +26,7 @@ class SimpleTaskExecutor:
     def __init__(self, max_workers: int = 1):
         self.max_workers = max_workers
         self.executor = ThreadPoolExecutor(max_workers=max_workers)
-        self.pipeline = None
+        self.pipeline = None  # Single shared pipeline instance
         self._running = False
         self._lock = threading.Lock()
     
@@ -35,9 +35,7 @@ class SimpleTaskExecutor:
         with self._lock:
             if not self._running:
                 self._running = True
-                if self.pipeline is None:
-                    self.pipeline = ProductionDiffusionPipeline()
-                logger.info("🚀 Simple task executor started")
+                logger.info(f"🚀 Simple task executor started with {self.max_workers} worker (sequential processing)")
     
     def stop(self):
         """Stop the task executor."""
@@ -81,9 +79,12 @@ class SimpleTaskExecutor:
             # Update status to started
             task_storage.update_task_status(task_id, 'started')
             
-            # Get pipeline
-            if self.pipeline is None:
-                self.pipeline = ProductionDiffusionPipeline()
+            # Get or create shared pipeline instance
+            with self._lock:
+                if self.pipeline is None:
+                    logger.info("🔧 Creating shared pipeline instance")
+                    self.pipeline = ProductionDiffusionPipeline()
+                pipeline = self.pipeline
             
             # Run generation in async context
             loop = asyncio.new_event_loop()
@@ -91,7 +92,7 @@ class SimpleTaskExecutor:
             
             try:
                 result = loop.run_until_complete(
-                    self.pipeline.generate_image(
+                    pipeline.generate_image(
                         prompt=request_data['prompt'],
                         negative_prompt=request_data.get('negative_prompt'),
                         width=request_data.get('width', 512),
