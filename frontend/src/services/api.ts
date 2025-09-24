@@ -106,6 +106,24 @@ export interface QueueStatusResponse {
   error?: string
 }
 
+// Model upload types
+export interface ModelUploadResponse {
+  success: boolean
+  message?: string
+  model_name?: string
+  model_path?: string
+  model_type?: string
+  file_size?: number
+  error?: string
+}
+
+export interface ModelDeleteResponse {
+  success: boolean
+  message?: string
+  deleted_path?: string
+  error?: string
+}
+
 // Create axios instance with base configuration
 const api = axios.create({
   baseURL: '/api',
@@ -182,6 +200,36 @@ export class DreamFastAPI {
   static async loadModel(modelName?: string): Promise<ModelLoadResponse> {
     const request = modelName ? { model_name: modelName } : {}
     const response = await api.post<ModelLoadResponse>('/models/load', request)
+    return response.data
+  }
+
+  // Model Upload Methods
+  static async uploadModel(
+    file: File, 
+    modelType: string,
+    onProgress?: (progress: number) => void
+  ): Promise<ModelUploadResponse> {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('model_type', modelType)
+
+    const response = await api.post<ModelUploadResponse>('/models/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+      timeout: 600000, // 10 minutes for large model uploads
+      onUploadProgress: (progressEvent) => {
+        if (onProgress && progressEvent.total) {
+          const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total)
+          onProgress(progress)
+        }
+      },
+    })
+    return response.data
+  }
+
+  static async deleteModel(modelName: string): Promise<ModelDeleteResponse> {
+    const response = await api.delete<ModelDeleteResponse>(`/models/${modelName}`)
     return response.data
   }
 

@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { RefreshCw, Download, Loader2, CheckCircle, XCircle } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { RefreshCw, Download, Loader2, CheckCircle, XCircle, Upload, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { ModelInfo } from '../types/api'
@@ -12,6 +12,14 @@ export default function ModelsPage() {
   const [isLoadingModel, setIsLoadingModel] = useState(false)
   const [isSwitchingModel, setIsSwitchingModel] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  
+  // Upload-related state
+  const [isUploading, setIsUploading] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [modelType, setModelType] = useState<string>('SDXL')
+  const [showUploadDialog, setShowUploadDialog] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Load models on component mount
   useEffect(() => {
@@ -97,6 +105,94 @@ export default function ModelsPage() {
     }
   }
 
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file) {
+      // Validate file type
+      if (!file.name.endsWith('.safetensors')) {
+        toast.error('Only .safetensors files are supported')
+        return
+      }
+      
+      // Validate file size (max 10GB)
+      const maxSize = 10 * 1024 * 1024 * 1024 // 10GB
+      if (file.size > maxSize) {
+        toast.error('File size too large. Maximum size is 10GB')
+        return
+      }
+      
+      setSelectedFile(file)
+      setShowUploadDialog(true)
+    }
+  }
+
+  const handleUpload = async () => {
+    if (!selectedFile) {
+      toast.error('Please select a file first')
+      return
+    }
+
+    try {
+      setIsUploading(true)
+      setUploadProgress(0)
+      
+      const result = await DreamFastAPI.uploadModel(
+        selectedFile,
+        modelType,
+        (progress) => setUploadProgress(progress)
+      )
+      
+      if (result.success) {
+        toast.success(result.message || 'Model uploaded successfully')
+        setShowUploadDialog(false)
+        setSelectedFile(null)
+        setUploadProgress(0)
+        // Refresh the models list
+        await loadModels()
+      } else {
+        toast.error(result.error || 'Failed to upload model')
+      }
+    } catch (error) {
+      console.error('Failed to upload model:', error)
+      toast.error(error instanceof Error ? error.message : 'Failed to upload model')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  const handleDeleteModel = async (modelName: string) => {
+    if (!confirm(`Are you sure you want to delete the model "${modelName}"? This action cannot be undone.`)) {
+      return
+    }
+
+    try {
+      const result = await DreamFastAPI.deleteModel(modelName)
+      
+      if (result.success) {
+        toast.success(result.message || 'Model deleted successfully')
+        // Refresh the models list
+        await loadModels()
+        // Clear selection if deleted model was selected
+        if (selectedModel?.name === modelName) {
+          setSelectedModel(null)
+        }
+      } else {
+        toast.error(result.error || 'Failed to delete model')
+      }
+    } catch (error) {
+      console.error('Failed to delete model:', error)
+      toast.error(error instanceof Error ? error.message : 'Failed to delete model')
+    }
+  }
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes === 0) return '0 Bytes'
+    const k = 1024
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
+  }
+
   const getArchitectureStats = () => {
     const stats = models.reduce((acc, model) => {
       acc[model.architecture] = (acc[model.architecture] || 0) + 1
@@ -143,11 +239,30 @@ export default function ModelsPage() {
           <h1 className="text-2xl font-bold text-gray-900">Model Management</h1>
           <p className="text-gray-600">Manage and switch between different AI models</p>
         </div>
-        <button onClick={loadModels} className="btn-outline">
-          <RefreshCw className="h-4 w-4 mr-2" />
-          Refresh
-        </button>
+        <div className="flex gap-3">
+          <button 
+            onClick={() => fileInputRef.current?.click()} 
+            className="btn-primary"
+            disabled={isUploading}
+          >
+            <Upload className="h-4 w-4 mr-2" />
+            Upload Model
+          </button>
+          <button onClick={loadModels} className="btn-outline">
+            <RefreshCw className="h-4 w-4 mr-2" />
+            Refresh
+          </button>
+        </div>
       </div>
+
+      {/* Hidden file input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".safetensors"
+        onChange={handleFileSelect}
+        className="hidden"
+      />
 
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -265,7 +380,17 @@ export default function ModelsPage() {
       {selectedModel && (
         <div className="card">
           <div className="card-header">
-            <h2 className="text-lg font-semibold text-gray-900">Model Information</h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">Model Information</h2>
+              <button
+                onClick={() => handleDeleteModel(selectedModel.name)}
+                className="btn-outline text-red-600 border-red-300 hover:bg-red-50 hover:border-red-400"
+                title="Delete this model"
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete
+              </button>
+            </div>
           </div>
           <div className="card-body">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -333,6 +458,109 @@ export default function ModelsPage() {
                       {selectedModel.default_prompts.negative}
                     </p>
                   </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Upload Dialog */}
+      {showUploadDialog && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg p-6 w-full max-w-md mx-4">
+            <h2 className="text-xl font-bold text-gray-900 mb-4">Upload Model</h2>
+            
+            {selectedFile && (
+              <div className="space-y-4">
+                {/* File Info */}
+                <div className="p-4 bg-gray-50 rounded-lg">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-medium text-gray-900">{selectedFile.name}</p>
+                      <p className="text-sm text-gray-600">{formatFileSize(selectedFile.size)}</p>
+                    </div>
+                    <button
+                      onClick={() => {
+                        setSelectedFile(null)
+                        setShowUploadDialog(false)
+                      }}
+                      className="text-gray-400 hover:text-gray-600"
+                    >
+                      <XCircle className="h-5 w-5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Model Type Selection */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Model Type
+                  </label>
+                  <select
+                    value={modelType}
+                    onChange={(e) => setModelType(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
+                    disabled={isUploading}
+                  >
+                    <option value="SDXL">SDXL Models</option>
+                    <option value="SD15">SD1.5 Models</option>
+                    <option value="VPRED">V-prediction Models</option>
+                    <option value="LoRA">LoRA Models</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {modelType === 'LoRA' 
+                      ? 'LoRA models will be saved to SDXL/LoRA directory'
+                      : `${modelType} models will be saved to ${modelType} directory`
+                    }
+                  </p>
+                </div>
+
+                {/* Upload Progress */}
+                {isUploading && (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium text-gray-700">Uploading...</span>
+                      <span className="text-sm text-gray-500">{uploadProgress}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-2">
+                      <div
+                        className="bg-primary-600 h-2 rounded-full transition-all duration-300"
+                        style={{ width: `${uploadProgress}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Action Buttons */}
+                <div className="flex gap-3 pt-4">
+                  <button
+                    onClick={() => {
+                      setShowUploadDialog(false)
+                      setSelectedFile(null)
+                    }}
+                    className="flex-1 px-4 py-2 text-gray-700 bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
+                    disabled={isUploading}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleUpload}
+                    disabled={isUploading}
+                    className="flex-1 px-4 py-2 bg-primary-600 text-white rounded-md hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                  >
+                    {isUploading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Uploading...
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-4 w-4 mr-2" />
+                        Upload
+                      </>
+                    )}
+                  </button>
                 </div>
               </div>
             )}

@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Any, Union
 import uuid
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, status, Header, Cookie
+from fastapi import FastAPI, HTTPException, BackgroundTasks, Depends, status, Header, Cookie, UploadFile, File, Form
 from fastapi.responses import StreamingResponse, JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -38,6 +38,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, validator
 from PIL import Image
 import uvicorn
+import shutil
+import os
 
 # Import our production pipeline
 from production_pipeline import ProductionDiffusionPipeline, list_available_models
@@ -211,6 +213,16 @@ class QueueStatusResponse(BaseModel):
     queue_stats: Optional[Dict[str, Any]] = None
     active_tasks: Optional[List[Dict[str, Any]]] = None
     pending_tasks: Optional[List[Dict[str, Any]]] = None
+    error: Optional[str] = None
+
+class ModelUploadResponse(BaseModel):
+    """Response model for model upload."""
+    success: bool
+    message: Optional[str] = None
+    model_name: Optional[str] = None
+    model_path: Optional[str] = None
+    model_type: Optional[str] = None
+    file_size: Optional[int] = None
     error: Optional[str] = None
 
 # Global variables for tracking
@@ -424,6 +436,136 @@ async def load_model(
     except Exception as e:
         logger.error(f"Failed to load model: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to load model: {str(e)}")
+
+@app.post("/models/upload", response_model=ModelUploadResponse)
+async def upload_model(
+    file: UploadFile = File(...),
+    model_type: str = Form(...)
+):
+    """Upload a new model file to the appropriate directory."""
+    try:
+        # Validate model type - using new folder names
+        valid_types = ['SDXL', 'SD15', 'VPRED', 'LoRA']
+        if model_type not in valid_types:
+            raise HTTPException(
+                status_code=400, 
+                detail=f"Invalid model type. Must be one of: {', '.join(valid_types)}"
+            )
+        
+        # Validate file extension
+        if not file.filename or not file.filename.endswith('.safetensors'):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid file type. Only .safetensors files are supported."
+            )
+        
+        # Use filename as model name
+        model_name = Path(file.filename).stem
+        
+        # Determine target directory based on model type
+        model_base_path = Path(__file__).parent / "model"
+        if model_type == 'LoRA':
+            target_dir = model_base_path / "SDXL" / "LoRA"
+        else:
+            target_dir = model_base_path / model_type
+        
+        # Create target directory if it doesn't exist
+        target_dir.mkdir(parents=True, exist_ok=True)
+        
+        # Construct full file path
+        target_path = target_dir / file.filename
+        
+        # Check if file already exists
+        if target_path.exists():
+            raise HTTPException(
+                status_code=409,
+                detail=f"Model file '{file.filename}' already exists in {model_type} directory"
+            )
+        
+        # Save the uploaded file
+        try:
+            with open(target_path, "wb") as buffer:
+                shutil.copyfileobj(file.file, buffer)
+            
+            # Get file size
+            file_size = target_path.stat().st_size
+            
+            logger.info(f"✅ Model uploaded successfully: {target_path}")
+            logger.info(f"📊 File size: {file_size / (1024*1024):.2f} MB")
+            
+            return ModelUploadResponse(
+                success=True,
+                message=f"Model '{model_name}' uploaded successfully to {model_type} directory",
+                model_name=model_name,
+                model_path=str(target_path),
+                model_type=model_type,
+                file_size=file_size
+            )
+            
+        except Exception as e:
+            # Clean up partial file if upload failed
+            if target_path.exists():
+                target_path.unlink()
+            raise e
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to upload model: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to upload model: {str(e)}")
+
+@app.delete("/models/{model_name}", response_model=Dict[str, Any])
+async def delete_model(model_name: str):
+    """Delete a model file."""
+    try:
+        # Find the model file across all directories
+        model_base_path = Path(__file__).parent / "model"
+        model_found = False
+        deleted_path = None
+        
+        # Search in all model directories - using new folder names
+        for model_type in ['SDXL', 'SD15', 'VPRED']:
+            model_dir = model_base_path / model_type
+            if model_dir.exists():
+                for model_file in model_dir.glob('*.safetensors'):
+                    if model_file.stem == model_name:
+                        model_file.unlink()
+                        model_found = True
+                        deleted_path = str(model_file)
+                        logger.info(f"✅ Deleted model: {model_file}")
+                        break
+                if model_found:
+                    break
+        
+        # Also check LoRA directory
+        if not model_found:
+            lora_dir = model_base_path / "SDXL" / "LoRA"
+            if lora_dir.exists():
+                for model_file in lora_dir.glob('*.safetensors'):
+                    if model_file.stem == model_name:
+                        model_file.unlink()
+                        model_found = True
+                        deleted_path = str(model_file)
+                        logger.info(f"✅ Deleted LoRA model: {model_file}")
+                        break
+        
+        if not model_found:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Model '{model_name}' not found"
+            )
+        
+        return {
+            "success": True,
+            "message": f"Model '{model_name}' deleted successfully",
+            "deleted_path": deleted_path
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to delete model {model_name}: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to delete model: {str(e)}")
 
 @app.post("/generate", response_model=TaskSubmissionResponse)
 async def submit_generation_task_endpoint(
