@@ -430,7 +430,7 @@ async def submit_generation_task_endpoint(
     try:
         logger.info(f"Submitting image generation task with prompt: {request.prompt[:50]}...")
         
-        # Convert request to dict for Celery
+        # Convert request to dict for task executor
         request_data = request.dict()
         
         # Submit task to task executor
@@ -467,19 +467,19 @@ async def get_task_status_endpoint(task_id: str):
     """Get the status of a specific task."""
     try:
         # Get task status from task executor
-        celery_status = get_task_status(task_id)
+        task_status = get_task_status(task_id)
         
-        # Get task record from database
+        # Get task record from memory storage
         task_record = await get_task_record(task_id)
         
-        # Handle case where task is lost (PENDING but not in database)
-        if celery_status["state"] == "PENDING" and not task_record:
-            logger.warning(f"Task {task_id} is PENDING in Celery but not found in database - marking as lost")
+        # Handle case where task is not found
+        if task_status["state"] == "NOT_FOUND":
+            logger.warning(f"Task {task_id} not found in task executor")
             return TaskStatusResponse(
                 success=False,
                 task_id=task_id,
-                status="lost",
-                error="Task was lost due to worker restart. Please submit a new generation request."
+                status="not_found",
+                error="Task not found. Please submit a new generation request."
             )
         
         if not task_record:
@@ -489,9 +489,9 @@ async def get_task_status_endpoint(task_id: str):
         response_data = {
             "success": True,
             "task_id": task_id,
-            "status": celery_status["state"].lower(),
-            "progress": celery_status.get("info", {}),
-            "result": celery_status.get("result")
+            "status": task_status["state"].lower(),
+            "progress": task_status.get("info", {}),
+            "result": task_status.get("result")
         }
         
         # Add additional info from database record
@@ -520,24 +520,24 @@ async def get_queue_status_endpoint():
     """Get current queue status and statistics."""
     try:
         # Get queue stats from task executor
-        celery_stats = get_queue_stats()
+        executor_stats = get_queue_stats()
         
         # Get queue stats from memory
-        db_stats = await get_memory_queue_stats()
+        memory_stats = await get_memory_queue_stats()
         
         # Get recent tasks
         recent_tasks = []
-        # Note: This would need to be implemented to get recent tasks from database
+        # Note: This would need to be implemented to get recent tasks from memory storage
         
         response_data = {
             "success": True,
             "queue_stats": {
-                "celery": celery_stats,
-                "database": db_stats,
-                "total_pending": db_stats.get('pending', 0),
-                "total_active": db_stats.get('started', 0),
-                "total_completed": db_stats.get('success', 0),
-                "total_failed": db_stats.get('failure', 0)
+                "executor": executor_stats,
+                "memory": memory_stats,
+                "total_pending": memory_stats.get('pending', 0),
+                "total_active": memory_stats.get('started', 0),
+                "total_completed": memory_stats.get('success', 0),
+                "total_failed": memory_stats.get('failure', 0)
             },
             "active_tasks": recent_tasks,
             "pending_tasks": recent_tasks
@@ -974,50 +974,31 @@ async def cleanup_resources(pipeline: ProductionDiffusionPipeline = Depends(get_
         raise HTTPException(status_code=500, detail=f"Cleanup failed: {str(e)}")
 
 @app.post("/tasks/cleanup")
-async def cleanup_lost_tasks():
-    """Clean up lost tasks that are PENDING in Celery but not in database."""
+async def cleanup_tasks():
+    """Clean up completed and failed tasks from memory storage."""
     try:
-        from celery_app import celery_app
+        from inmemory_task_storage import task_storage
         
-        # Get all pending tasks from Celery
-        inspect = celery_app.control.inspect()
-        active_tasks = inspect.active()
-        scheduled_tasks = inspect.scheduled()
-        reserved_tasks = inspect.reserved()
+        # Get all tasks
+        all_tasks = task_storage.get_all_tasks()
         
-        all_tasks = []
-        if active_tasks:
-            for worker_tasks in active_tasks.values():
-                all_tasks.extend(worker_tasks)
-        if scheduled_tasks:
-            for worker_tasks in scheduled_tasks.values():
-                all_tasks.extend(worker_tasks)
-        if reserved_tasks:
-            for worker_tasks in reserved_tasks.values():
-                all_tasks.extend(worker_tasks)
-        
-        lost_tasks = []
+        # Count tasks to clean up (completed and failed)
+        cleanup_count = 0
         for task in all_tasks:
-            task_id = task.get('id')
-            if task_id:
-                # Check if task exists in database
-                task_record = await get_task_record(task_id)
-                if not task_record:
-                    lost_tasks.append(task_id)
+            if task.status in ['success', 'failure']:
+                task_storage.delete_task(task.task_id)
+                cleanup_count += 1
         
-        # Revoke lost tasks
-        for task_id in lost_tasks:
-            celery_app.control.revoke(task_id, terminate=True)
-            logger.info(f"Revoked lost task: {task_id}")
+        logger.info(f"Cleaned up {cleanup_count} completed/failed tasks")
         
         return {
             "success": True,
-            "message": f"Cleaned up {len(lost_tasks)} lost tasks",
-            "revoked_tasks": lost_tasks
+            "message": f"Cleaned up {cleanup_count} completed/failed tasks",
+            "cleaned_count": cleanup_count
         }
         
     except Exception as e:
-        logger.error(f"Failed to cleanup lost tasks: {e}")
+        logger.error(f"Failed to cleanup tasks: {e}")
         return {"success": False, "error": str(e)}
 
 # Error handlers
