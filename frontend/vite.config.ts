@@ -19,6 +19,18 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      '/save-image': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/gallery': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
+      '/public': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
+      },
     },
   },
   build: {

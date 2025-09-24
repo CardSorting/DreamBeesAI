@@ -237,18 +237,49 @@ export class DreamFastAPI {
       console.log('📊 Base64 data length:', base64Data.length)
       console.log('📊 Base64 data preview:', base64Data.substring(0, 50) + '...')
       
+      // Validate base64 data
+      if (!base64Data || base64Data.length === 0) {
+        throw new Error('No image data provided')
+      }
+      
+      if (base64Data.length > 50 * 1024 * 1024) { // 50MB limit
+        throw new Error('Image data too large (max 50MB)')
+      }
+      
       // Use direct axios call since this endpoint is not under /api prefix
       const response = await axios.post('/save-image', {
         image_data: base64Data,
         filename: filename
+      }, {
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        timeout: 30000 // 30 second timeout
       })
       
       console.log('✅ Save image response:', response.data)
       return { success: true, url: response.data.url }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Failed to save image'
       console.error('❌ Failed to save image to public directory:', error)
-      return { success: false, error: errorMessage }
+      
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status
+        const statusText = error.response?.statusText
+        const responseData = error.response?.data
+        
+        console.error('📊 Error details:', {
+          status,
+          statusText,
+          responseData,
+          message: error.message
+        })
+        
+        const errorMessage = `Save failed (${status} ${statusText}): ${responseData?.error || error.message}`
+        return { success: false, error: errorMessage }
+      } else {
+        const errorMessage = error instanceof Error ? error.message : 'Failed to save image'
+        return { success: false, error: errorMessage }
+      }
     }
   }
 
