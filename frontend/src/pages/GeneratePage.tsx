@@ -655,6 +655,24 @@ export default function GeneratePage() {
                   </div>
                 </div>
 
+                <div>
+                  <label className="label">Scheduler</label>
+                  <select
+                    value={formData.scheduler}
+                    onChange={(e) => handleFormChange('scheduler', e.target.value)}
+                    className="input"
+                  >
+                    <option value="DPM++ 2M">DPM++ 2M (Recommended)</option>
+                    <option value="Euler a">Euler a (Fast)</option>
+                    <option value="Euler">Euler (Stable)</option>
+                    <option value="DDIM">DDIM (Classic)</option>
+                    <option value="LMS">LMS (Alternative)</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    DPM++ 2M is recommended for best quality. Euler a is faster but may be less stable.
+                  </p>
+                </div>
+
                 {/* LoRA Settings */}
                 {selectedModel?.architecture === 'sdxl' && (
                   <div className="space-y-4">
