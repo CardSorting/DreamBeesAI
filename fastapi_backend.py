@@ -25,6 +25,7 @@ import io
 import json
 import logging
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Union
 import uuid
@@ -237,8 +238,8 @@ async def save_generation_to_session(
         # Create filename for saved image if image data is provided
         image_path = None
         if image_data:
-            timestamp = int(time.time())
-            filename = f"generated_{timestamp}_{session_id[:8]}.png"
+            timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
+            filename = f"dreamfast-{timestamp}.png"
             image_path = f"/public/generated/{filename}"
         
         # Prepare generation data
@@ -260,22 +261,20 @@ async def save_generation_to_session(
         # Save to session history
         await session_manager.save_generation(session_id, generation_data)
         
-        # Auto-save image if enabled
+        # Auto-save image to gallery (always enabled)
         if image_data and image_path:
-            auto_save = await session_manager.get_preference(session_id, SessionPreferences.AUTO_SAVE_IMAGES)
-            if auto_save == "true":
-                try:
-                    # Save image to public directory
-                    generated_dir = frontend_public_path / "generated"
-                    generated_dir.mkdir(parents=True, exist_ok=True)
-                    
-                    image = base64_to_image(image_data)
-                    file_path = generated_dir / filename
-                    image.save(file_path, "PNG")
-                    
-                    logger.info(f"✅ Auto-saved image: {file_path}")
-                except Exception as e:
-                    logger.error(f"❌ Failed to auto-save image: {e}")
+            try:
+                # Save image to public directory
+                generated_dir = frontend_public_path / "generated"
+                generated_dir.mkdir(parents=True, exist_ok=True)
+                
+                image = base64_to_image(image_data)
+                file_path = generated_dir / filename
+                image.save(file_path, "PNG")
+                
+                logger.info(f"✅ Auto-saved image to gallery: {file_path}")
+            except Exception as e:
+                logger.error(f"❌ Failed to auto-save image to gallery: {e}")
         
     except Exception as e:
         logger.error(f"❌ Failed to save generation to session: {e}")
@@ -456,7 +455,8 @@ async def generate_image(
 @app.post("/generate/stream")
 async def generate_image_stream(
     request: ImageGenerationRequest,
-    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)
+    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline),
+    session_id: str = Depends(get_current_session)
 ):
     """Generate image with streaming progress updates."""
     async def generate_with_progress():
@@ -481,20 +481,32 @@ async def generate_image_stream(
             # Send progress updates
             yield f"data: {json.dumps({'status': 'inference_complete', 'message': 'Inference completed'})}\n\n"
             
+            # Prepare metadata for generation record
+            metadata = {
+                "inference_time": result["inference_time"],
+                "total_time": result["total_time"],
+                "memory_usage_mb": result["memory_usage_mb"],
+                "peak_memory_mb": result["peak_memory_mb"],
+                "seed_used": result["seed_used"],
+                "actual_dimensions": result["actual_dimensions"],
+                "parameters": result["parameters"]
+            }
+            
+            # Save generation record to session history (automatic saving)
+            image_data = image_to_base64(result["image"]) if request.return_image else None
+            await save_generation_to_session(
+                session_id,
+                request,
+                metadata,
+                image_data
+            )
+            
             # Send final result
             final_response = {
                 "status": "complete",
                 "success": True,
-                "image_data": image_to_base64(result["image"]) if request.return_image else None,
-                "metadata": {
-                    "inference_time": result["inference_time"],
-                    "total_time": result["total_time"],
-                    "memory_usage_mb": result["memory_usage_mb"],
-                    "peak_memory_mb": result["peak_memory_mb"],
-                    "seed_used": result["seed_used"],
-                    "actual_dimensions": result["actual_dimensions"],
-                    "parameters": result["parameters"]
-                } if request.return_metadata else None
+                "image_data": image_data,
+                "metadata": metadata if request.return_metadata else None
             }
             
             yield f"data: {json.dumps(final_response)}\n\n"
