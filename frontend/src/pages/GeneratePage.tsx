@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react'
-import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Tablet, Image as ImageIcon, Maximize, ChevronDown, ChevronUp } from 'lucide-react'
+import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
-import { GenerationFormData, ModelInfo } from '../types/api'
+import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
+import ModelSelector from '../components/ModelSelector'
 
 const defaultFormData: GenerationFormData = {
   prompt: '',
@@ -15,6 +16,8 @@ const defaultFormData: GenerationFormData = {
   scheduler: 'DPM++ 2M',
   model_name: '',
   lora_scale: '1.5',
+  additional_lora_model: '',
+  additional_lora_scale: '1.0',
 }
 
 export default function GeneratePage() {
@@ -26,7 +29,9 @@ export default function GeneratePage() {
   const [result, setResult] = useState<any>(null)
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([])
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null)
+  const [availableLoRAModels, setAvailableLoRAModels] = useState<LoRAModel[]>([])
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
+  const [progressInterval, setProgressInterval] = useState<number | null>(null)
 
   // Load available models
   useEffect(() => {
@@ -51,6 +56,32 @@ export default function GeneratePage() {
     loadModels()
   }, [])
 
+  // Load available LoRA models
+  useEffect(() => {
+    const loadLoRAModels = async () => {
+      try {
+        // For now, we'll use a mock list of LoRA models
+        // In the future, this could be loaded from an API endpoint
+        const mockLoRAModels: LoRAModel[] = [
+          {
+            name: 'add-detail-xl',
+            path: '/model/NOOBAIXL/LoRA/add-detail-xl.safetensors',
+            trigger_word: 'add-detail',
+            description: 'Enhances detail and sharpness in SDXL images',
+            scale_range: { min: -3.0, max: 3.0, default: 1.5 }
+          },
+          // Add more LoRA models here as they become available
+        ]
+        setAvailableLoRAModels(mockLoRAModels)
+      } catch (error) {
+        console.error('Failed to load LoRA models:', error)
+        toast.error('Failed to load LoRA models')
+      }
+    }
+
+    loadLoRAModels()
+  }, [])
+
   // Handle form data changes
   const handleFormChange = (field: keyof GenerationFormData, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }))
@@ -62,6 +93,31 @@ export default function GeneratePage() {
     setFormData(prev => ({ ...prev, model_name: model.name }))
   }
 
+  // Handle LoRA model selection
+  const handleLoRAModelSelect = (loraModelName: string) => {
+    const selectedLoRA = availableLoRAModels.find(lora => lora.name === loraModelName)
+    
+    if (selectedLoRA) {
+      // Add trigger word to prompt if not already present
+      const triggerWord = selectedLoRA.trigger_word
+      const currentPrompt = formData.prompt
+      
+      if (!currentPrompt.toLowerCase().includes(triggerWord.toLowerCase())) {
+        const newPrompt = currentPrompt ? `${currentPrompt}, ${triggerWord}` : triggerWord
+        setFormData(prev => ({ 
+          ...prev, 
+          additional_lora_model: loraModelName,
+          prompt: newPrompt
+        }))
+        toast.success(`Added trigger word "${triggerWord}" to prompt`)
+      } else {
+        setFormData(prev => ({ ...prev, additional_lora_model: loraModelName }))
+      }
+    } else {
+      setFormData(prev => ({ ...prev, additional_lora_model: '' }))
+    }
+  }
+
   // Generate image
   const handleGenerate = async () => {
     if (!formData.prompt.trim()) {
@@ -70,24 +126,84 @@ export default function GeneratePage() {
     }
 
     setIsGenerating(true)
-    setProgress(0)
+    setProgress(1) // Start with 1% to show something is happening
     setCurrentStep('Starting generation...')
     setError(null)
     setResult(null)
+
+    // Clear any existing progress interval
+    if (progressInterval) {
+      clearInterval(progressInterval)
+      setProgressInterval(null)
+    }
+
+    // Start a fallback progress simulation in case streaming doesn't work properly
+    const fallbackInterval = setInterval(() => {
+      setProgress(prev => {
+        if (prev < 90 && isGenerating) {
+          return Math.min(prev + Math.random() * 2, 90)
+        }
+        return prev
+      })
+    }, 500)
+    setProgressInterval(fallbackInterval)
 
     try {
       const request = {
         ...formData,
         seed: formData.seed ? parseInt(formData.seed) : undefined,
         lora_scale: formData.lora_scale ? parseFloat(formData.lora_scale) : undefined,
+        lora_model: formData.additional_lora_model || undefined,
+        lora_trigger_word: formData.additional_lora_model ? 
+          availableLoRAModels.find(lora => lora.name === formData.additional_lora_model)?.trigger_word : undefined,
         return_image: true,
         return_metadata: true,
       }
 
       await DreamFastAPI.generateImageStream(request, (progress) => {
         setCurrentStep(progress.message || 'Processing...')
-        setProgress(progress.status === 'starting' ? 10 : 
-                   progress.status === 'inference_complete' ? 90 : 100)
+        
+        // Better progress tracking based on status
+        switch (progress.status) {
+          case 'starting':
+            // Clear fallback interval and start proper progress tracking
+            if (progressInterval) {
+              clearInterval(progressInterval)
+            }
+            setProgress(5)
+            // Start a progress simulation during inference
+            const interval = setInterval(() => {
+              setProgress(prev => {
+                if (prev < 90) {
+                  return Math.min(prev + Math.random() * 3, 90)
+                }
+                return prev
+              })
+            }, 200)
+            setProgressInterval(interval)
+            break
+          case 'inference_complete':
+            // Clear the simulation interval
+            if (progressInterval) {
+              clearInterval(progressInterval)
+              setProgressInterval(null)
+            }
+            setProgress(95)
+            break
+          case 'complete':
+            setProgress(100)
+            break
+          case 'error':
+            // Clear interval on error
+            if (progressInterval) {
+              clearInterval(progressInterval)
+              setProgressInterval(null)
+            }
+            setProgress(0)
+            break
+          default:
+            setProgress(10)
+        }
 
         if (progress.status === 'complete' && progress.success) {
           setIsGenerating(false)
@@ -109,6 +225,13 @@ export default function GeneratePage() {
       setProgress(0)
       setCurrentStep('')
       setError(errorMessage)
+      
+      // Clear any existing progress interval
+      if (progressInterval) {
+        clearInterval(progressInterval)
+        setProgressInterval(null)
+      }
+      
       toast.error(errorMessage)
     }
   }
@@ -134,7 +257,22 @@ export default function GeneratePage() {
     setError(null)
     setProgress(0)
     setCurrentStep('')
+    
+    // Clear any existing progress interval
+    if (progressInterval) {
+      clearInterval(progressInterval)
+      setProgressInterval(null)
+    }
   }
+
+  // Cleanup interval on unmount
+  useEffect(() => {
+    return () => {
+      if (progressInterval) {
+        clearInterval(progressInterval)
+      }
+    }
+  }, [progressInterval])
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -154,21 +292,12 @@ export default function GeneratePage() {
                 <h2 className="text-lg font-semibold text-gray-900">Model</h2>
               </div>
               <div className="card-body">
-                <select
-                  value={selectedModel?.name || ''}
-                  onChange={(e) => {
-                    const model = availableModels.find(m => m.name === e.target.value)
-                    if (model) handleModelSelect(model)
-                  }}
-                  className="input"
-                >
-                  <option value="">Select a model...</option>
-                  {availableModels.map((model) => (
-                    <option key={model.name} value={model.name}>
-                      {model.name}
-                    </option>
-                  ))}
-                </select>
+                <ModelSelector
+                  models={availableModels}
+                  selectedModel={selectedModel}
+                  onModelSelect={handleModelSelect}
+                  compact={true}
+                />
               </div>
             </div>
 
@@ -306,6 +435,70 @@ export default function GeneratePage() {
                     ))}
                   </div>
                 </div>
+
+                {/* LoRA Settings */}
+                {selectedModel?.architecture === 'sdxl' && (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="label">Built-in LoRA Scale (add-detail-xl)</label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {[
+                          { label: 'Subtle (0.5)', value: 0.5, description: 'Light detail enhancement' },
+                          { label: 'Balanced (1.5)', value: 1.5, description: 'Good detail enhancement' },
+                          { label: 'Strong (3.0)', value: 3.0, description: 'Maximum detail enhancement' },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            onClick={() => handleFormChange('lora_scale', preset.value.toString())}
+                            className={`px-3 py-2 text-sm rounded border ${
+                              parseFloat(formData.lora_scale) === preset.value
+                                ? 'bg-primary-100 text-primary-800 border-primary-300'
+                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                            }`}
+                            title={preset.description}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="label">Additional LoRA Model</label>
+                      <select
+                        value={formData.additional_lora_model || ''}
+                        onChange={(e) => handleLoRAModelSelect(e.target.value)}
+                        className="input"
+                      >
+                        <option value="">None (use built-in LoRA only)</option>
+                        {availableLoRAModels.map((lora) => (
+                          <option key={lora.name} value={lora.name}>
+                            {lora.name} - {lora.description}
+                          </option>
+                        ))}
+                      </select>
+                      {formData.additional_lora_model && (
+                        <div className="mt-2">
+                          <label className="label">Additional LoRA Scale</label>
+                          <input
+                            type="range"
+                            min="0.1"
+                            max="2.0"
+                            step="0.1"
+                            value={formData.additional_lora_scale}
+                            onChange={(e) => handleFormChange('additional_lora_scale', e.target.value)}
+                            className="w-full"
+                          />
+                          <div className="flex justify-between text-xs text-gray-500 mt-1">
+                            <span>0.1</span>
+                            <span className="font-medium">{formData.additional_lora_scale}</span>
+                            <span>2.0</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="label">Seed (Optional)</label>

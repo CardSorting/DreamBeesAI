@@ -17,6 +17,8 @@ export interface ImageGenerationRequest {
   scheduler: string
   model_name?: string
   lora_scale?: number
+  lora_model?: string
+  lora_trigger_word?: string
   return_image: boolean
   return_metadata: boolean
 }
@@ -199,6 +201,18 @@ export interface SystemState {
 }
 
 // Form Types
+export interface LoRAModel {
+  name: string
+  path: string
+  trigger_word: string
+  description?: string
+  scale_range?: {
+    min: number
+    max: number
+    default: number
+  }
+}
+
 export interface GenerationFormData {
   prompt: string
   negative_prompt: string
@@ -210,6 +224,8 @@ export interface GenerationFormData {
   scheduler: string
   model_name: string
   lora_scale: string
+  additional_lora_model?: string
+  additional_lora_scale: string
 }
 
 export interface EnhancementFormData {
