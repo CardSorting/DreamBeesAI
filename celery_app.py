@@ -17,8 +17,10 @@ from celery.signals import task_prerun, task_postrun, task_failure
 from celery_config import CELERY_CONFIG, TaskStates
 from production_pipeline import ProductionDiffusionPipeline
 from database import (
-    save_generation_record, GenerationRecord, get_session,
-    create_task_record, update_task_status, TaskQueueRecord
+    save_generation_record, GenerationRecord, get_session
+)
+from inmemory_task_storage import (
+    create_task_record, update_task_status, InMemoryTaskRecord
 )
 
 # Set up logging
@@ -56,18 +58,17 @@ def generate_image_task(self, request_data: Dict[str, Any], session_id: str):
     try:
         logger.info(f"🎨 Starting image generation task {task_id} for session {session_id}")
         
-        # Create task record in database
-        task_record = TaskQueueRecord(
+        # Create task record in memory
+        task_record = InMemoryTaskRecord(
             task_id=task_id,
             session_id=session_id,
             task_type='generation',
             status='started',
             request_data=request_data,
-            created_at=datetime.utcnow(),
             priority=0
         )
         
-        # Save task record to database
+        # Save task record to memory
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
         try:

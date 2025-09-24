@@ -46,9 +46,9 @@ from production_pipeline import ProductionDiffusionPipeline, list_available_mode
 from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
-# Import Celery integration
-from celery_app import celery_app, submit_generation_task, get_task_status, get_queue_stats
-from database import get_task_record, get_session_tasks, TaskQueueRecord
+# Import simple task executor
+from simple_task_executor import submit_generation_task, get_task_status, get_queue_stats, start_task_executor, stop_task_executor
+from inmemory_task_storage import get_task_record, get_session_tasks, get_queue_stats as get_memory_queue_stats
 
 # Set up logging
 logging.basicConfig(
@@ -433,7 +433,7 @@ async def submit_generation_task_endpoint(
         # Convert request to dict for Celery
         request_data = request.dict()
         
-        # Submit task to Celery
+        # Submit task to task executor
         task_id = submit_generation_task(request_data, session_id)
         
         # Get queue stats to estimate position
@@ -466,11 +466,21 @@ async def submit_generation_task_endpoint(
 async def get_task_status_endpoint(task_id: str):
     """Get the status of a specific task."""
     try:
-        # Get task status from Celery
+        # Get task status from task executor
         celery_status = get_task_status(task_id)
         
         # Get task record from database
         task_record = await get_task_record(task_id)
+        
+        # Handle case where task is lost (PENDING but not in database)
+        if celery_status["state"] == "PENDING" and not task_record:
+            logger.warning(f"Task {task_id} is PENDING in Celery but not found in database - marking as lost")
+            return TaskStatusResponse(
+                success=False,
+                task_id=task_id,
+                status="lost",
+                error="Task was lost due to worker restart. Please submit a new generation request."
+            )
         
         if not task_record:
             raise HTTPException(status_code=404, detail="Task not found")
@@ -509,11 +519,11 @@ async def get_task_status_endpoint(task_id: str):
 async def get_queue_status_endpoint():
     """Get current queue status and statistics."""
     try:
-        # Get queue stats from Celery
+        # Get queue stats from task executor
         celery_stats = get_queue_stats()
         
-        # Get queue stats from database
-        db_stats = await get_queue_stats()
+        # Get queue stats from memory
+        db_stats = await get_memory_queue_stats()
         
         # Get recent tasks
         recent_tasks = []
@@ -963,6 +973,53 @@ async def cleanup_resources(pipeline: ProductionDiffusionPipeline = Depends(get_
         logger.error(f"Cleanup failed: {e}")
         raise HTTPException(status_code=500, detail=f"Cleanup failed: {str(e)}")
 
+@app.post("/tasks/cleanup")
+async def cleanup_lost_tasks():
+    """Clean up lost tasks that are PENDING in Celery but not in database."""
+    try:
+        from celery_app import celery_app
+        
+        # Get all pending tasks from Celery
+        inspect = celery_app.control.inspect()
+        active_tasks = inspect.active()
+        scheduled_tasks = inspect.scheduled()
+        reserved_tasks = inspect.reserved()
+        
+        all_tasks = []
+        if active_tasks:
+            for worker_tasks in active_tasks.values():
+                all_tasks.extend(worker_tasks)
+        if scheduled_tasks:
+            for worker_tasks in scheduled_tasks.values():
+                all_tasks.extend(worker_tasks)
+        if reserved_tasks:
+            for worker_tasks in reserved_tasks.values():
+                all_tasks.extend(worker_tasks)
+        
+        lost_tasks = []
+        for task in all_tasks:
+            task_id = task.get('id')
+            if task_id:
+                # Check if task exists in database
+                task_record = await get_task_record(task_id)
+                if not task_record:
+                    lost_tasks.append(task_id)
+        
+        # Revoke lost tasks
+        for task_id in lost_tasks:
+            celery_app.control.revoke(task_id, terminate=True)
+            logger.info(f"Revoked lost task: {task_id}")
+        
+        return {
+            "success": True,
+            "message": f"Cleaned up {len(lost_tasks)} lost tasks",
+            "revoked_tasks": lost_tasks
+        }
+        
+    except Exception as e:
+        logger.error(f"Failed to cleanup lost tasks: {e}")
+        return {"success": False, "error": str(e)}
+
 # Error handlers
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request, exc):
@@ -1014,6 +1071,13 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"⚠️  Failed to cleanup expired sessions: {e}")
     
+    # Start task executor
+    try:
+        start_task_executor()
+        logger.info("✅ Task executor started")
+    except Exception as e:
+        logger.error(f"❌ Failed to start task executor: {e}")
+    
     logger.info("✅ API startup completed")
 
 @app.on_event("shutdown")
@@ -1026,6 +1090,13 @@ async def shutdown_event():
     if pipeline_instance:
         pipeline_instance.cleanup()
         pipeline_instance = None
+    
+    # Stop task executor
+    try:
+        stop_task_executor()
+        logger.info("✅ Task executor stopped")
+    except Exception as e:
+        logger.error(f"❌ Failed to stop task executor: {e}")
     
     # Clean up database
     try:

@@ -16,7 +16,7 @@ DATABASE_PATH = Path(__file__).parent / "dreamfast.db"
 
 # Celery Configuration
 CELERY_CONFIG = {
-    # Broker configuration - using in-memory broker
+    # Broker configuration - using memory broker (simple but not persistent)
     'broker_url': 'memory://',
     'broker_transport_options': {
         'visibility_timeout': 3600,  # 1 hour
