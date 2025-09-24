@@ -1,384 +1,417 @@
 #!/usr/bin/env python3
 """
 DreamFast Full-Stack Startup Script
-===================================
+==================================
 
-This script starts both the FastAPI backend and React frontend simultaneously.
-It's designed for development and testing the complete application.
+This script starts both the FastAPI backend and React frontend with automatic port cleanup.
+It ensures clean startup by clearing any processes using the required ports before starting.
+
+Features:
+- Automatic port cleanup (default action)
+- Concurrent backend and frontend startup
+- Process management and cleanup on exit
+- Comprehensive error handling
+- Status monitoring and reporting
 """
 
+import argparse
+import asyncio
+import logging
+import multiprocessing
+import os
+import signal
 import subprocess
 import sys
-import os
 import time
-import signal
 import threading
-import socket
-import psutil
 from pathlib import Path
+from typing import List, Optional, Dict, Any
 
-class FullStackManager:
+# Set up logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+class ProcessManager:
+    """Manages backend and frontend processes."""
+    
     def __init__(self):
-        self.backend_process = None
-        self.frontend_process = None
-        self.running = False
-        self.backend_port = 8000
-        self.frontend_port = 3000
-
-    def check_prerequisites(self):
-        """Check if all prerequisites are met."""
-        print("🔍 Checking prerequisites...")
+        self.backend_process: Optional[subprocess.Popen] = None
+        self.frontend_process: Optional[subprocess.Popen] = None
+        self.shutdown_event = threading.Event()
         
-        # Check Python
+    def cleanup_ports(self, ports: List[int], force: bool = True) -> bool:
+        """Clean up processes on specified ports."""
+        logger.info("🧹 Starting port cleanup...")
+        
         try:
-            result = subprocess.run([sys.executable, '--version'], capture_output=True, text=True)
-            if result.returncode == 0:
-                print(f"✅ Python {result.stdout.strip()} detected")
-            else:
-                print("❌ Python not found")
-                return False
-        except Exception as e:
-            print(f"❌ Python check failed: {e}")
-            return False
-        
-        # Check Node.js
-        try:
-            result = subprocess.run(['node', '--version'], capture_output=True, text=True)
-            if result.returncode == 0:
-                version = result.stdout.strip()
-                major_version = int(version[1:].split('.')[0])
-                if major_version >= 18:
-                    print(f"✅ Node.js {version} detected")
-                else:
-                    print(f"❌ Node.js {version} detected, but version 18+ is required")
-                    return False
-            else:
-                print("❌ Node.js not found")
-                return False
-        except FileNotFoundError:
-            print("❌ Node.js not found. Please install Node.js 18+ from https://nodejs.org/")
-            return False
-        
-        # Check if frontend directory exists
-        if not Path('frontend').exists():
-            print("❌ Frontend directory not found")
-            return False
-        
-        # Check if backend files exist
-        if not Path('fastapi_backend.py').exists():
-            print("❌ FastAPI backend not found")
-            return False
-        
-        return True
-
-    def is_port_in_use(self, port):
-        """Check if a port is already in use."""
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            try:
-                s.bind(('localhost', port))
-                return False
-            except OSError:
-                return True
-
-    def find_processes_on_port(self, port):
-        """Find processes using a specific port."""
-        processes = []
-        try:
-            for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-                try:
-                    for conn in proc.connections():
-                        if conn.laddr.port == port:
-                            processes.append({
-                                'pid': proc.info['pid'],
-                                'name': proc.info['name'],
-                                'cmdline': ' '.join(proc.info['cmdline']) if proc.info['cmdline'] else ''
-                            })
-                except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-                    pass
-        except Exception as e:
-            print(f"⚠️  Error scanning processes: {e}")
-        return processes
-
-    def kill_existing_processes(self, force=False):
-        """Kill existing processes on required ports."""
-        print("🔍 Checking for existing processes...")
-        
-        # Check backend port
-        backend_processes = self.find_processes_on_port(self.backend_port)
-        if backend_processes:
-            print(f"⚠️  Found existing process(es) on port {self.backend_port}:")
-            for proc in backend_processes:
-                print(f"   - PID {proc['pid']}: {proc['name']} - {proc['cmdline'][:100]}...")
+            # Import the cleanup functionality
+            from cleanup_ports import kill_processes_on_ports
             
-            if force:
-                for proc in backend_processes:
-                    try:
-                        psutil.Process(proc['pid']).terminate()
-                        print(f"✅ Terminated process {proc['pid']}")
-                    except Exception as e:
-                        print(f"❌ Failed to terminate process {proc['pid']}: {e}")
-            else:
-                print(f"❌ Port {self.backend_port} is already in use. Use --no-force to disable automatic termination.")
-                return False
-        
-        # Check frontend port
-        frontend_processes = self.find_processes_on_port(self.frontend_port)
-        if frontend_processes:
-            print(f"⚠️  Found existing process(es) on port {self.frontend_port}:")
-            for proc in frontend_processes:
-                print(f"   - PID {proc['pid']}: {proc['name']} - {proc['cmdline'][:100]}...")
-            
-            if force:
-                for proc in frontend_processes:
-                    try:
-                        psutil.Process(proc['pid']).terminate()
-                        print(f"✅ Terminated process {proc['pid']}")
-                    except Exception as e:
-                        print(f"❌ Failed to terminate process {proc['pid']}: {e}")
-            else:
-                print(f"❌ Port {self.frontend_port} is already in use. Use --no-force to disable automatic termination.")
-                return False
-        
-        if not backend_processes and not frontend_processes:
-            print("✅ No existing processes found on required ports")
-        
-        return True
-
-    def install_frontend_dependencies(self):
-        """Install frontend dependencies if needed."""
-        if not Path('frontend/node_modules').exists():
-            print("📦 Installing frontend dependencies...")
-            try:
-                result = subprocess.run(['npm', 'install'], cwd='frontend', check=True)
-                print("✅ Frontend dependencies installed")
+            success = kill_processes_on_ports(ports, force=force)
+            if success:
+                logger.info("✅ Port cleanup completed successfully")
+                time.sleep(2)  # Wait for processes to fully terminate
                 return True
-            except subprocess.CalledProcessError as e:
-                print(f"❌ Failed to install frontend dependencies: {e}")
+            else:
+                logger.warning("⚠️  Port cleanup had issues")
                 return False
-        else:
-            print("✅ Frontend dependencies already installed")
-            return True
-
-    def start_backend(self):
-        """Start the FastAPI backend with optimized task queue."""
-        print("🚀 Starting FastAPI backend with optimized task queue...")
+                
+        except Exception as e:
+            logger.error(f"❌ Port cleanup failed: {e}")
+            return False
+    
+    def start_backend(self, host: str = "0.0.0.0", port: int = 8000, 
+                     workers: int = 1, reload: bool = False, 
+                     log_level: str = "info") -> bool:
+        """Start the FastAPI backend."""
+        logger.info("🚀 Starting FastAPI backend...")
+        
         try:
-            # Use the native startup script that includes the queue
+            # Build the command
+            cmd = [
+                sys.executable, "start_fastapi.py",
+                "--host", host,
+                "--port", str(port),
+                "--workers", str(workers),
+                "--log-level", log_level
+            ]
+            
+            if reload:
+                cmd.append("--reload")
+            
+            # Start the process
             self.backend_process = subprocess.Popen(
-                [sys.executable, 'start_native.py'],
+                cmd,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 universal_newlines=True,
                 bufsize=1
             )
             
-            # Wait longer for backend to start (queue initialization takes time)
-            time.sleep(8)
+            # Start a thread to monitor backend output
+            backend_thread = threading.Thread(
+                target=self._monitor_process_output,
+                args=(self.backend_process, "Backend"),
+                daemon=True
+            )
+            backend_thread.start()
+            
+            # Wait a moment and check if process is still running
+            time.sleep(3)
             if self.backend_process.poll() is None:
-                print("✅ FastAPI backend with optimized task queue started on http://localhost:8000")
+                logger.info(f"✅ Backend started successfully on http://{host}:{port}")
                 return True
             else:
-                print("❌ FastAPI backend failed to start")
-                # Try to get error output
-                try:
-                    stdout, stderr = self.backend_process.communicate(timeout=1)
-                    if stdout:
-                        print(f"Backend stdout: {stdout[-500:]}")  # Last 500 chars
-                    if stderr:
-                        print(f"Backend stderr: {stderr[-500:]}")  # Last 500 chars
-                except:
-                    pass
+                logger.error("❌ Backend failed to start")
                 return False
+                
         except Exception as e:
-            print(f"❌ Failed to start backend: {e}")
+            logger.error(f"❌ Failed to start backend: {e}")
             return False
-
-    def start_frontend(self):
+    
+    def start_frontend(self) -> bool:
         """Start the React frontend."""
-        print("🎨 Starting React frontend...")
+        logger.info("🎨 Starting React frontend...")
+        
         try:
-            # Ensure we're in the right directory and dependencies are installed
-            frontend_dir = Path('frontend')
+            # Check if frontend directory exists
+            frontend_dir = Path("frontend")
             if not frontend_dir.exists():
-                print("❌ Frontend directory not found")
+                logger.error("❌ Frontend directory not found")
                 return False
             
-            # Check if node_modules exists, if not install dependencies
-            if not (frontend_dir / 'node_modules').exists():
-                print("📦 Installing frontend dependencies...")
+            # Check if node_modules exists, install if not
+            node_modules = frontend_dir / "node_modules"
+            if not node_modules.exists():
+                logger.info("📦 Installing frontend dependencies...")
                 install_result = subprocess.run(
-                    ['npm', 'install'],
-                    cwd='frontend',
+                    ["npm", "install"],
+                    cwd="frontend",
                     capture_output=True,
                     text=True
                 )
                 if install_result.returncode != 0:
-                    print(f"❌ Failed to install dependencies: {install_result.stderr}")
+                    logger.error(f"❌ Failed to install dependencies: {install_result.stderr}")
                     return False
-                print("✅ Frontend dependencies installed")
+                logger.info("✅ Dependencies installed successfully")
             
+            # Start the frontend development server
             self.frontend_process = subprocess.Popen(
-                ['npm', 'run', 'dev'],
-                cwd='frontend',
+                ["npm", "run", "dev"],
+                cwd="frontend",
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 universal_newlines=True,
                 bufsize=1
             )
             
-            # Wait longer for frontend to start
-            time.sleep(8)
+            # Start a thread to monitor frontend output
+            frontend_thread = threading.Thread(
+                target=self._monitor_process_output,
+                args=(self.frontend_process, "Frontend"),
+                daemon=True
+            )
+            frontend_thread.start()
+            
+            # Wait a moment and check if process is still running
+            time.sleep(3)
             if self.frontend_process.poll() is None:
-                print("✅ React frontend started on http://localhost:3000")
+                logger.info("✅ Frontend started successfully on http://localhost:3000")
                 return True
             else:
-                print("❌ React frontend failed to start")
-                # Try to get error output
-                try:
-                    stdout, stderr = self.frontend_process.communicate(timeout=1)
-                    if stdout:
-                        print(f"Frontend stdout: {stdout[-500:]}")  # Last 500 chars
-                    if stderr:
-                        print(f"Frontend stderr: {stderr[-500:]}")  # Last 500 chars
-                except:
-                    pass
+                logger.error("❌ Frontend failed to start")
                 return False
+                
         except Exception as e:
-            print(f"❌ Failed to start frontend: {e}")
+            logger.error(f"❌ Failed to start frontend: {e}")
             return False
-
-    def monitor_processes(self):
-        """Monitor both processes and print their output."""
-        def monitor_backend():
-            if self.backend_process:
-                for line in iter(self.backend_process.stdout.readline, ''):
-                    if self.running:
-                        print(f"[BACKEND] {line.rstrip()}")
-                    else:
-                        break
-
-        def monitor_frontend():
-            if self.frontend_process:
-                for line in iter(self.frontend_process.stdout.readline, ''):
-                    if self.running:
-                        print(f"[FRONTEND] {line.rstrip()}")
-                    else:
-                        break
-
-        # Start monitoring threads
-        backend_thread = threading.Thread(target=monitor_backend, daemon=True)
-        frontend_thread = threading.Thread(target=monitor_frontend, daemon=True)
-        
-        backend_thread.start()
-        frontend_thread.start()
-
-    def stop_all(self):
-        """Stop both processes."""
-        print("\n🛑 Stopping all services...")
-        self.running = False
-        
-        if self.backend_process:
-            self.backend_process.terminate()
-            try:
-                self.backend_process.wait(timeout=5)
-                print("✅ Backend stopped")
-            except subprocess.TimeoutExpired:
-                self.backend_process.kill()
-                print("⚠️  Backend force stopped")
-        
-        if self.frontend_process:
-            self.frontend_process.terminate()
-            try:
-                self.frontend_process.wait(timeout=5)
-                print("✅ Frontend stopped")
-            except subprocess.TimeoutExpired:
-                self.frontend_process.kill()
-                print("⚠️  Frontend force stopped")
-
-    def run(self, force=True):
-        """Run the full-stack application."""
-        print("🎯 DreamFast Full-Stack Startup")
-        print("=" * 50)
-        
-        # Check prerequisites
-        if not self.check_prerequisites():
-            sys.exit(1)
-        
-        # Always run port cleanup first to avoid conflicts
-        print("🧹 Running port cleanup to avoid conflicts...")
+    
+    def _monitor_process_output(self, process: subprocess.Popen, name: str):
+        """Monitor process output in a separate thread."""
         try:
-            cleanup_result = subprocess.run(
-                [sys.executable, 'cleanup_ports.py', '--force', '--ports', '8000', '3000', '8001'],
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
-            if cleanup_result.returncode == 0:
-                print("✅ Port cleanup completed successfully")
-            else:
-                print(f"⚠️  Port cleanup had issues: {cleanup_result.stderr}")
-        except subprocess.TimeoutExpired:
-            print("⚠️  Port cleanup timed out, continuing anyway")
+            for line in iter(process.stdout.readline, ''):
+                if line and not self.shutdown_event.is_set():
+                    # Log with process name prefix
+                    logger.info(f"[{name}] {line.rstrip()}")
         except Exception as e:
-            print(f"⚠️  Port cleanup failed: {e}, continuing anyway")
+            logger.error(f"Error monitoring {name} output: {e}")
+    
+    def wait_for_services(self):
+        """Wait for both services to be ready."""
+        logger.info("⏳ Waiting for services to be ready...")
         
-        # Wait a moment for processes to fully terminate
-        time.sleep(3)
+        # Wait for backend
+        backend_ready = False
+        for _ in range(30):  # Wait up to 30 seconds
+            if self.backend_process and self.backend_process.poll() is None:
+                backend_ready = True
+                break
+            time.sleep(1)
         
-        # Install frontend dependencies
-        if not self.install_frontend_dependencies():
-            sys.exit(1)
+        # Wait for frontend
+        frontend_ready = False
+        for _ in range(30):  # Wait up to 30 seconds
+            if self.frontend_process and self.frontend_process.poll() is None:
+                frontend_ready = True
+                break
+            time.sleep(1)
         
-        # Start backend
-        if not self.start_backend():
-            sys.exit(1)
+        if backend_ready and frontend_ready:
+            logger.info("🎉 Both services are ready!")
+            logger.info("📱 Frontend: http://localhost:3000")
+            logger.info("📡 Backend API: http://localhost:8000")
+            logger.info("📚 API Docs: http://localhost:8000/docs")
+            return True
+        else:
+            logger.error("❌ Services failed to start properly")
+            return False
+    
+    def shutdown(self):
+        """Gracefully shutdown all processes."""
+        logger.info("🛑 Shutting down services...")
+        self.shutdown_event.set()
         
-        # Start frontend
-        if not self.start_frontend():
-            self.stop_all()
-            sys.exit(1)
+        # Terminate frontend
+        if self.frontend_process:
+            try:
+                self.frontend_process.terminate()
+                self.frontend_process.wait(timeout=5)
+                logger.info("✅ Frontend terminated")
+            except subprocess.TimeoutExpired:
+                logger.warning("⚠️  Frontend didn't terminate gracefully, forcing...")
+                self.frontend_process.kill()
+            except Exception as e:
+                logger.error(f"❌ Error terminating frontend: {e}")
         
-        # Set up signal handlers
-        def signal_handler(signum, frame):
-            self.stop_all()
-            sys.exit(0)
+        # Terminate backend
+        if self.backend_process:
+            try:
+                self.backend_process.terminate()
+                self.backend_process.wait(timeout=5)
+                logger.info("✅ Backend terminated")
+            except subprocess.TimeoutExpired:
+                logger.warning("⚠️  Backend didn't terminate gracefully, forcing...")
+                self.backend_process.kill()
+            except Exception as e:
+                logger.error(f"❌ Error terminating backend: {e}")
         
-        signal.signal(signal.SIGINT, signal_handler)
-        signal.signal(signal.SIGTERM, signal_handler)
-        
-        # Start monitoring
-        self.running = True
-        self.monitor_processes()
-        
-        print("\n🎉 Full-stack application is running!")
-        print("📱 Frontend: http://localhost:3000")
-        print("🔗 Backend API: http://localhost:8000")
-        print("📚 API Docs: http://localhost:8000/docs")
-        print("🛑 Press Ctrl+C to stop all services")
-        print("-" * 50)
-        
-        try:
-            # Keep the main thread alive
-            while self.running:
-                time.sleep(1)
-        except KeyboardInterrupt:
-            pass
-        finally:
-            self.stop_all()
+        # Final port cleanup
+        logger.info("🧹 Final port cleanup...")
+        self.cleanup_ports([8000, 3000], force=True)
+        logger.info("✅ Shutdown complete")
+
+def signal_handler(signum, frame, process_manager: ProcessManager):
+    """Handle shutdown signals."""
+    logger.info(f"\n🛑 Received signal {signum}, shutting down...")
+    process_manager.shutdown()
+    sys.exit(0)
 
 def main():
-    import argparse
+    """Main startup function."""
+    parser = argparse.ArgumentParser(
+        description="DreamFast Full-Stack Startup Script",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  # Start both services with default settings
+  python start_fullstack.py
+
+  # Start with custom backend port
+  python start_fullstack.py --backend-port 8080
+
+  # Start with backend auto-reload for development
+  python start_fullstack.py --reload
+
+  # Skip port cleanup (not recommended)
+  python start_fullstack.py --no-cleanup
+
+  # Start with verbose logging
+  python start_fullstack.py --log-level debug
+        """
+    )
     
-    parser = argparse.ArgumentParser(description='Start DreamFast full-stack application')
-    parser.add_argument('--no-force', action='store_true', 
-                       help='Disable automatic termination of existing processes (default: force kill)')
+    # Port cleanup options
+    parser.add_argument(
+        "--no-cleanup", 
+        action="store_true",
+        help="Skip port cleanup (not recommended)"
+    )
+    parser.add_argument(
+        "--cleanup-ports",
+        nargs="+",
+        type=int,
+        default=[8000, 3000],
+        help="Ports to clean up (default: 8000 3000)"
+    )
+    
+    # Backend configuration
+    parser.add_argument(
+        "--backend-host",
+        default="0.0.0.0",
+        help="Backend host (default: 0.0.0.0)"
+    )
+    parser.add_argument(
+        "--backend-port",
+        type=int,
+        default=8000,
+        help="Backend port (default: 8000)"
+    )
+    parser.add_argument(
+        "--backend-workers",
+        type=int,
+        default=1,
+        help="Backend workers (default: 1)"
+    )
+    parser.add_argument(
+        "--reload",
+        action="store_true",
+        help="Enable backend auto-reload for development"
+    )
+    
+    # Logging
+    parser.add_argument(
+        "--log-level",
+        choices=["debug", "info", "warning", "error"],
+        default="info",
+        help="Log level (default: info)"
+    )
+    
+    # Development options
+    parser.add_argument(
+        "--frontend-only",
+        action="store_true",
+        help="Start only the frontend (assumes backend is already running)"
+    )
+    parser.add_argument(
+        "--backend-only",
+        action="store_true",
+        help="Start only the backend"
+    )
+    
     args = parser.parse_args()
     
-    # Force is enabled by default, disable only if --no-force is specified
-    force = not args.no_force
+    # Set logging level
+    logging.getLogger().setLevel(getattr(logging, args.log_level.upper()))
     
-    manager = FullStackManager()
-    manager.run(force=force)
+    # Print startup banner
+    print("🚀 DreamFast Full-Stack Startup")
+    print("=" * 40)
+    
+    # Initialize process manager
+    process_manager = ProcessManager()
+    
+    # Set up signal handlers
+    signal.signal(signal.SIGINT, lambda s, f: signal_handler(s, f, process_manager))
+    signal.signal(signal.SIGTERM, lambda s, f: signal_handler(s, f, process_manager))
+    
+    try:
+        # Port cleanup (default action)
+        if not args.no_cleanup:
+            if not process_manager.cleanup_ports(args.cleanup_ports, force=True):
+                logger.warning("⚠️  Port cleanup had issues, but continuing...")
+        else:
+            logger.warning("⚠️  Skipping port cleanup as requested")
+        
+        # Start backend (unless frontend-only mode)
+        backend_started = True
+        if not args.frontend_only:
+            backend_started = process_manager.start_backend(
+                host=args.backend_host,
+                port=args.backend_port,
+                workers=args.backend_workers,
+                reload=args.reload,
+                log_level=args.log_level
+            )
+        
+        # Start frontend (unless backend-only mode)
+        frontend_started = True
+        if not args.backend_only:
+            frontend_started = process_manager.start_frontend()
+        
+        # Check if both services started successfully
+        if not backend_started and not args.frontend_only:
+            logger.error("❌ Backend failed to start")
+            sys.exit(1)
+        
+        if not frontend_started and not args.backend_only:
+            logger.error("❌ Frontend failed to start")
+            sys.exit(1)
+        
+        # Wait for services to be ready
+        if process_manager.wait_for_services():
+            logger.info("🎉 DreamFast is ready!")
+            logger.info("🛑 Press Ctrl+C to stop all services")
+            
+            # Keep the main thread alive and monitor processes
+            try:
+                while True:
+                    time.sleep(1)
+                    
+                    # Check if processes are still running
+                    if (process_manager.backend_process and 
+                        process_manager.backend_process.poll() is not None):
+                        logger.error("❌ Backend process died unexpectedly")
+                        break
+                    
+                    if (process_manager.frontend_process and 
+                        process_manager.frontend_process.poll() is not None):
+                        logger.error("❌ Frontend process died unexpectedly")
+                        break
+                        
+            except KeyboardInterrupt:
+                logger.info("🛑 Shutdown requested by user")
+        else:
+            logger.error("❌ Services failed to start properly")
+            sys.exit(1)
+            
+    except Exception as e:
+        logger.error(f"❌ Unexpected error: {e}")
+        sys.exit(1)
+    finally:
+        process_manager.shutdown()
 
 if __name__ == "__main__":
     main()
