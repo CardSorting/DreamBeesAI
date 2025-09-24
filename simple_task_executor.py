@@ -131,6 +131,26 @@ class SimpleTaskExecutor:
                 # Update task status to success
                 task_storage.update_task_status(task_id, 'success', response_data)
                 
+                # Save generation record to database
+                try:
+                    from fastapi_backend import save_generation_to_session, ImageGenerationRequest
+                    
+                    # Create request object from request_data
+                    request = ImageGenerationRequest(**request_data)
+                    
+                    # Save to database
+                    loop.run_until_complete(save_generation_to_session(
+                        session_id=session_id,
+                        request=request,
+                        metadata=response_data['metadata'],
+                        image_data=response_data.get('image_data')
+                    ))
+                    
+                    logger.info(f"✅ Saved generation record to database for task {task_id}")
+                    
+                except Exception as e:
+                    logger.error(f"❌ Failed to save generation record to database: {e}")
+                
                 logger.info(f"✅ Image generation task {task_id} completed successfully")
                 
             finally:

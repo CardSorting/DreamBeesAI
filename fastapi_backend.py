@@ -272,6 +272,23 @@ async def save_generation_to_session(
             filename = f"dreamfast-{timestamp}.png"
             image_path = f"/public/generated/{filename}"
         
+        # Auto-save image to gallery FIRST (before saving to database)
+        if image_data and image_path:
+            try:
+                # Save image to public directory
+                generated_dir = frontend_public_path / "generated"
+                generated_dir.mkdir(parents=True, exist_ok=True)
+                
+                image = base64_to_image(image_data)
+                file_path = generated_dir / filename
+                image.save(file_path, "PNG")
+                
+                logger.info(f"✅ Auto-saved image to gallery: {file_path}")
+            except Exception as e:
+                logger.error(f"❌ Failed to auto-save image to gallery: {e}")
+                # If image save fails, don't save the path to database
+                image_path = None
+        
         # Prepare generation data
         generation_data = {
             "prompt": request.prompt,
@@ -288,26 +305,13 @@ async def save_generation_to_session(
             "metadata": metadata
         }
         
-        # Save to session history
-        await session_manager.save_generation(session_id, generation_data)
-        
-        # Auto-save image to gallery (always enabled)
-        if image_data and image_path:
-            try:
-                # Save image to public directory
-                generated_dir = frontend_public_path / "generated"
-                generated_dir.mkdir(parents=True, exist_ok=True)
-                
-                image = base64_to_image(image_data)
-                file_path = generated_dir / filename
-                image.save(file_path, "PNG")
-                
-                logger.info(f"✅ Auto-saved image to gallery: {file_path}")
-            except Exception as e:
-                logger.error(f"❌ Failed to auto-save image to gallery: {e}")
+        # Save to session history with the correct image path
+        record_id = await session_manager.save_generation(session_id, generation_data)
+        logger.info(f"✅ Saved generation record {record_id} with image_path: {image_path}")
         
     except Exception as e:
         logger.error(f"❌ Failed to save generation to session: {e}")
+        raise
 
 # API Endpoints
 
@@ -930,37 +934,176 @@ async def get_gallery_images():
 async def get_image_metadata(filename: str, session_id: str = Depends(get_current_session)):
     """Get generation metadata for a specific image."""
     try:
-        from database import get_generation_by_image_path
+        import aiosqlite
+        from database import DATABASE_PATH
         
-        # Try to find generation record by image path
+        # Try to find generation record by exact image path first
         image_path = f"/public/generated/{filename}"
-        record = await get_generation_by_image_path(session_id, image_path)
         
-        if record:
-            return {
-                "success": True,
-                "record": {
-                    "id": record.id,
-                    "prompt": record.prompt,
-                    "negative_prompt": record.negative_prompt,
-                    "width": record.width,
-                    "height": record.height,
-                    "num_inference_steps": record.num_inference_steps,
-                    "guidance_scale": record.guidance_scale,
-                    "seed": record.seed,
-                    "scheduler": record.scheduler,
-                    "model_name": record.model_name,
-                    "lora_scale": record.lora_scale,
-                    "image_path": record.image_path,
-                    "metadata": record.generation_metadata,
-                    "created_at": record.created_at.isoformat()
-                }
-            }
-        else:
-            return {"success": False, "error": "Generation record not found for this image"}
+        # Search across ALL sessions, not just the current one
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            async with db.execute("""
+                SELECT id, session_id, prompt, negative_prompt, width, height,
+                       num_inference_steps, guidance_scale, seed, scheduler,
+                       model_name, lora_scale, image_path, generation_metadata, created_at
+                FROM generation_history
+                WHERE image_path = ?
+                ORDER BY created_at DESC
+                LIMIT 1
+            """, (image_path,)) as cursor:
+                row = await cursor.fetchone()
+                
+                if row:
+                    import json
+                    return {
+                        "success": True,
+                        "record": {
+                            "id": row[0],
+                            "prompt": row[2],
+                            "negative_prompt": row[3],
+                            "width": row[4],
+                            "height": row[5],
+                            "num_inference_steps": row[6],
+                            "guidance_scale": row[7],
+                            "seed": row[8],
+                            "scheduler": row[9],
+                            "model_name": row[10],
+                            "lora_scale": row[11],
+                            "image_path": row[12],
+                            "metadata": json.loads(row[13]) if row[13] else None,
+                            "created_at": row[14]
+                        }
+                    }
+        
+        # If no exact match, try to find by filename pattern across all sessions
+        logger.info(f"No exact path match for {image_path}, trying fallback methods")
+        
+        filename_base = filename.replace('.png', '')
+        
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            async with db.execute("""
+                SELECT id, session_id, prompt, negative_prompt, width, height,
+                       num_inference_steps, guidance_scale, seed, scheduler,
+                       model_name, lora_scale, image_path, generation_metadata, created_at
+                FROM generation_history
+                WHERE image_path IS NOT NULL AND image_path != ''
+                ORDER BY created_at DESC
+            """) as cursor:
+                rows = await cursor.fetchall()
+                
+                # Try to find record by filename pattern matching
+                for row in rows:
+                    if row[12]:  # image_path
+                        path_filename = row[12].split('/')[-1].replace('.png', '')
+                        if filename_base in path_filename or path_filename in filename_base:
+                            logger.info(f"Found potential match by filename pattern: {row[12]}")
+                            import json
+                            return {
+                                "success": True,
+                                "record": {
+                                    "id": row[0],
+                                    "prompt": row[2],
+                                    "negative_prompt": row[3],
+                                    "width": row[4],
+                                    "height": row[5],
+                                    "num_inference_steps": row[6],
+                                    "guidance_scale": row[7],
+                                    "seed": row[8],
+                                    "scheduler": row[9],
+                                    "model_name": row[10],
+                                    "lora_scale": row[11],
+                                    "image_path": row[12],
+                                    "metadata": json.loads(row[13]) if row[13] else None,
+                                    "created_at": row[14]
+                                }
+                            }
+        
+        # If still no match, try to find the most recent record without an image_path
+        # This handles cases where the image was generated but the path wasn't saved
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            async with db.execute("""
+                SELECT id, session_id, prompt, negative_prompt, width, height,
+                       num_inference_steps, guidance_scale, seed, scheduler,
+                       model_name, lora_scale, image_path, generation_metadata, created_at
+                FROM generation_history
+                WHERE image_path IS NULL OR image_path = ''
+                ORDER BY created_at DESC
+                LIMIT 1
+            """) as cursor:
+                row = await cursor.fetchone()
+                
+                if row:
+                    logger.info(f"Found record without image path, using as fallback: {row[0]}")
+                    import json
+                    return {
+                        "success": True,
+                        "record": {
+                            "id": row[0],
+                            "prompt": row[2],
+                            "negative_prompt": row[3],
+                            "width": row[4],
+                            "height": row[5],
+                            "num_inference_steps": row[6],
+                            "guidance_scale": row[7],
+                            "seed": row[8],
+                            "scheduler": row[9],
+                            "model_name": row[10],
+                            "lora_scale": row[11],
+                            "image_path": image_path,  # Use the requested image path
+                            "metadata": json.loads(row[13]) if row[13] else None,
+                            "created_at": row[14]
+                        }
+                    }
+        
+        return {"success": False, "error": "Generation record not found for this image"}
             
     except Exception as e:
         logger.error(f"Failed to get image metadata for {filename}: {e}")
+        return {"success": False, "error": str(e)}
+
+@app.post("/gallery/image/{filename}/fix-metadata")
+async def fix_image_metadata(filename: str, session_id: str = Depends(get_current_session)):
+    """Fix metadata for an image by updating the most recent generation record."""
+    try:
+        import aiosqlite
+        from database import DATABASE_PATH
+        
+        image_path = f"/public/generated/{filename}"
+        
+        # Find and update the record that was used as fallback (record without image path)
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            # Find the most recent record without an image path
+            async with db.execute("""
+                SELECT id, session_id FROM generation_history
+                WHERE image_path IS NULL OR image_path = ''
+                ORDER BY created_at DESC
+                LIMIT 1
+            """) as cursor:
+                row = await cursor.fetchone()
+                
+                if row:
+                    record_id, record_session_id = row
+                    
+                    # Update the record with the correct image path
+                    await db.execute("""
+                        UPDATE generation_history
+                        SET image_path = ?
+                        WHERE id = ?
+                    """, (image_path, record_id))
+                    await db.commit()
+                    
+                    logger.info(f"✅ Fixed image path for {filename} in record {record_id}")
+                    return {
+                        "success": True, 
+                        "message": f"Fixed image path for {filename}",
+                        "record_id": record_id,
+                        "image_path": image_path
+                    }
+                else:
+                    return {"success": False, "error": "No generation record found to update"}
+            
+    except Exception as e:
+        logger.error(f"Failed to fix metadata for {filename}: {e}")
         return {"success": False, "error": str(e)}
 
 @app.post("/cleanup")
