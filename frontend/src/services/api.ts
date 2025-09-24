@@ -164,8 +164,7 @@ export class DreamFastAPI {
     lora_count: number
     message?: string
   }> {
-    // Note: Using direct axios call since this endpoint is not under /api prefix
-    const response = await axios.get('/models/lora')
+    const response = await api.get('/models/lora')
     return response.data
   }
 
