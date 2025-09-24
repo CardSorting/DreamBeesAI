@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Check, Zap, Settings, Palette, ChevronDown, X } from 'lucide-react'
+import { Check, Zap, Settings, Palette, ChevronDown, X, Heart } from 'lucide-react'
 import { ModelInfo } from '../types/api'
 
 interface ModelSelectorProps {
   models: ModelInfo[]
   selectedModel: ModelInfo | null
   onModelSelect: (model: ModelInfo) => void
+  onToggleFavorite?: (model: ModelInfo) => void
   compact?: boolean
 }
 
-export default function ModelSelector({ models, selectedModel, onModelSelect, compact = false }: ModelSelectorProps) {
+export default function ModelSelector({ models, selectedModel, onModelSelect, onToggleFavorite, compact = false }: ModelSelectorProps) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [activeTab, setActiveTab] = useState<string>('all')
 
@@ -75,8 +76,14 @@ export default function ModelSelector({ models, selectedModel, onModelSelect, co
     if (activeTab === 'all') {
       return models
     }
+    if (activeTab === 'favorites') {
+      return models.filter(model => model.is_favorite)
+    }
     return groupedModels[activeTab] || []
   }
+
+  // Get favorite models count
+  const favoriteModelsCount = models.filter(model => model.is_favorite).length
 
   // Set initial tab when modal opens
   const handleModalOpen = () => {
@@ -174,6 +181,19 @@ export default function ModelSelector({ models, selectedModel, onModelSelect, co
                     >
                       All Models ({models.length})
                     </button>
+                    {favoriteModelsCount > 0 && (
+                      <button
+                        onClick={() => setActiveTab('favorites')}
+                        className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center space-x-2 ${
+                          activeTab === 'favorites'
+                            ? 'border-primary-500 text-primary-600'
+                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                        }`}
+                      >
+                        <Heart className="h-4 w-4" />
+                        <span>Favorites ({favoriteModelsCount})</span>
+                      </button>
+                    )}
                     {architectures.map((arch) => (
                       <button
                         key={arch}
@@ -215,9 +235,27 @@ export default function ModelSelector({ models, selectedModel, onModelSelect, co
                                   {getArchitectureLabel(model.architecture)}
                                 </span>
                               </div>
-                              {isSelected && (
-                                <Check className="h-5 w-5 text-primary-600" />
-                              )}
+                              <div className="flex items-center space-x-2">
+                                {onToggleFavorite && (
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      onToggleFavorite(model)
+                                    }}
+                                    className={`p-1 rounded transition-colors ${
+                                      model.is_favorite
+                                        ? 'text-red-500 hover:text-red-600'
+                                        : 'text-gray-400 hover:text-red-500'
+                                    }`}
+                                    title={model.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+                                  >
+                                    <Heart className={`h-4 w-4 ${model.is_favorite ? 'fill-current' : ''}`} />
+                                  </button>
+                                )}
+                                {isSelected && (
+                                  <Check className="h-5 w-5 text-primary-600" />
+                                )}
+                              </div>
                             </div>
 
                             <h3 className="text-lg font-semibold text-gray-900 mb-2">

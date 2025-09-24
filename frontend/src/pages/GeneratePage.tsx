@@ -120,6 +120,38 @@ export default function GeneratePage() {
     }
   }
 
+  // Handle model favorite toggle
+  const handleModelToggleFavorite = (model: ModelInfo) => {
+    setAvailableModels(prev => 
+      prev.map(m => 
+        m.name === model.name 
+          ? { ...m, is_favorite: !m.is_favorite }
+          : m
+      )
+    )
+    toast.success(
+      model.is_favorite 
+        ? `Removed ${model.name} from favorites` 
+        : `Added ${model.name} to favorites`
+    )
+  }
+
+  // Handle LoRA favorite toggle
+  const handleLoRAToggleFavorite = (lora: LoRAModel) => {
+    setAvailableLoRAModels(prev => 
+      prev.map(l => 
+        l.name === lora.name 
+          ? { ...l, is_favorite: !l.is_favorite }
+          : l
+      )
+    )
+    toast.success(
+      lora.is_favorite 
+        ? `Removed ${lora.name} from favorites` 
+        : `Added ${lora.name} to favorites`
+    )
+  }
+
   // Generate image
   const handleGenerate = async () => {
     if (!formData.prompt.trim()) {
@@ -297,6 +329,7 @@ export default function GeneratePage() {
                   models={availableModels}
                   selectedModel={selectedModel}
                   onModelSelect={handleModelSelect}
+                  onToggleFavorite={handleModelToggleFavorite}
                   compact={true}
                 />
               </div>
@@ -470,6 +503,7 @@ export default function GeneratePage() {
                         loraModels={availableLoRAModels}
                         selectedLoRA={selectedLoRA}
                         onLoRASelect={handleLoRASelect}
+                        onToggleFavorite={handleLoRAToggleFavorite}
                         builtInLoRAName="add-detail-xl"
                       />
                       {selectedLoRA && (

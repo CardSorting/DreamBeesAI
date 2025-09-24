@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Check, X, Zap, Sparkles } from 'lucide-react'
+import { Check, X, Zap, Sparkles, Heart } from 'lucide-react'
 import { LoRAModel } from '../types/api'
 
 interface LoRAModelSelectorProps {
   loraModels: LoRAModel[]
   selectedLoRA: LoRAModel | null
   onLoRASelect: (lora: LoRAModel | null) => void
+  onToggleFavorite?: (lora: LoRAModel) => void
   builtInLoRAName?: string
 }
 
@@ -14,9 +15,11 @@ export default function LoRAModelSelector({
   loraModels, 
   selectedLoRA, 
   onLoRASelect, 
+  onToggleFavorite,
   builtInLoRAName = 'add-detail-xl' 
 }: LoRAModelSelectorProps) {
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState<string>('all')
 
   const handleLoRASelect = (lora: LoRAModel | null) => {
     onLoRASelect(lora)
@@ -29,6 +32,20 @@ export default function LoRAModelSelector({
 
   // Filter out built-in LoRA from available options
   const availableLoRAModels = loraModels.filter(lora => lora.name !== builtInLoRAName)
+
+  // Get LoRA models for current tab
+  const getLoRAModelsForTab = () => {
+    if (activeTab === 'all') {
+      return availableLoRAModels
+    }
+    if (activeTab === 'favorites') {
+      return availableLoRAModels.filter(lora => lora.is_favorite)
+    }
+    return availableLoRAModels
+  }
+
+  // Get favorite LoRA models count
+  const favoriteLoRACount = availableLoRAModels.filter(lora => lora.is_favorite).length
 
   if (availableLoRAModels.length === 0) {
     return (
@@ -114,6 +131,35 @@ export default function LoRAModelSelector({
                 </button>
               </div>
 
+              {/* Tabs */}
+              <div className="border-b border-gray-200">
+                <nav className="flex px-6">
+                  <button
+                    onClick={() => setActiveTab('all')}
+                    className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                      activeTab === 'all'
+                        ? 'border-primary-500 text-primary-600'
+                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    All LoRA Models ({availableLoRAModels.length})
+                  </button>
+                  {favoriteLoRACount > 0 && (
+                    <button
+                      onClick={() => setActiveTab('favorites')}
+                      className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center space-x-2 ${
+                        activeTab === 'favorites'
+                          ? 'border-primary-500 text-primary-600'
+                          : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                      }`}
+                    >
+                      <Heart className="h-4 w-4" />
+                      <span>Favorites ({favoriteLoRACount})</span>
+                    </button>
+                  )}
+                </nav>
+              </div>
+
               {/* Content */}
               <div className="p-6 overflow-y-auto max-h-[calc(80vh-120px)]">
                 {/* None Option */}
@@ -143,7 +189,7 @@ export default function LoRAModelSelector({
 
                 {/* LoRA Models Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {availableLoRAModels.map((lora) => {
+                  {getLoRAModelsForTab().map((lora) => {
                     const isSelected = selectedLoRA?.name === lora.name
                     
                     return (
@@ -164,9 +210,27 @@ export default function LoRAModelSelector({
                                 LoRA
                               </span>
                             </div>
-                            {isSelected && (
-                              <Check className="h-5 w-5 text-primary-600" />
-                            )}
+                            <div className="flex items-center space-x-2">
+                              {onToggleFavorite && (
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    onToggleFavorite(lora)
+                                  }}
+                                  className={`p-1 rounded transition-colors ${
+                                    lora.is_favorite
+                                      ? 'text-red-500 hover:text-red-600'
+                                      : 'text-gray-400 hover:text-red-500'
+                                  }`}
+                                  title={lora.is_favorite ? 'Remove from favorites' : 'Add to favorites'}
+                                >
+                                  <Heart className={`h-4 w-4 ${lora.is_favorite ? 'fill-current' : ''}`} />
+                                </button>
+                              )}
+                              {isSelected && (
+                                <Check className="h-5 w-5 text-primary-600" />
+                              )}
+                            </div>
                           </div>
 
                           <h3 className="text-lg font-semibold text-gray-900 mb-2">
@@ -208,12 +272,17 @@ export default function LoRAModelSelector({
                 </div>
                 
                 {/* Empty state */}
-                {availableLoRAModels.length === 0 && (
+                {getLoRAModelsForTab().length === 0 && (
                   <div className="text-center py-12">
                     <Sparkles className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">No Additional LoRA Models</h3>
+                    <h3 className="text-lg font-medium text-gray-900 mb-2">
+                      {activeTab === 'favorites' ? 'No Favorite LoRA Models' : 'No Additional LoRA Models'}
+                    </h3>
                     <p className="text-gray-600">
-                      Only the built-in LoRA is available.
+                      {activeTab === 'favorites' 
+                        ? 'Add some LoRA models to your favorites to see them here.'
+                        : 'Only the built-in LoRA is available.'
+                      }
                     </p>
                   </div>
                 )}

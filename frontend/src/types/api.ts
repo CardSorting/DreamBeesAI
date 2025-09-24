@@ -59,6 +59,7 @@ export interface ModelInfo {
   size_gb: number
   architecture: string
   is_fallback: boolean
+  is_favorite?: boolean
   recommended_resolutions: Resolution[]
   recommended_cfg: {
     min: number
@@ -206,6 +207,7 @@ export interface LoRAModel {
   path: string
   trigger_word: string
   description?: string
+  is_favorite?: boolean
   scale_range?: {
     min: number
     max: number
