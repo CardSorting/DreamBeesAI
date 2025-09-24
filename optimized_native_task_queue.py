@@ -250,11 +250,11 @@ class OptimizedNativeTaskQueue:
         # Submit to intelligent scheduler
         if self._task_scheduler:
             success = self._task_scheduler.schedule_task(
-                task_id=task_id,
-                task_type=task_type_enum,
-                function=function,
-                session_id=session_id,
-                priority=task_priority,
+                task_id,
+                task_type_enum,
+                function,
+                session_id,
+                task_priority,
                 *args,
                 max_retries=max_retries,
                 timeout=timeout,

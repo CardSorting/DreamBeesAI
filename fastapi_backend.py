@@ -309,37 +309,43 @@ def get_task_status(task_id: str) -> Dict[str, Any]:
                 "error": "Task not found"
             }
         
+        # Helper function to convert float timestamp to ISO format
+        def timestamp_to_iso(timestamp: Optional[float]) -> Optional[str]:
+            if timestamp is None:
+                return None
+            return datetime.fromtimestamp(timestamp).isoformat()
+        
         # Determine state based on task record
         if task_record.status == 'success':
             return {
                 "state": "SUCCESS",
                 "result": task_record.result_data,
                 "task_id": task_id,
-                "created_at": task_record.created_at.isoformat() if task_record.created_at else None,
-                "started_at": task_record.started_at.isoformat() if task_record.started_at else None,
-                "completed_at": task_record.completed_at.isoformat() if task_record.completed_at else None
+                "created_at": timestamp_to_iso(task_record.created_at),
+                "started_at": timestamp_to_iso(task_record.started_at),
+                "completed_at": timestamp_to_iso(task_record.completed_at)
             }
         elif task_record.status == 'failure':
             return {
                 "state": "FAILURE",
                 "error": task_record.error_message,
                 "task_id": task_id,
-                "created_at": task_record.created_at.isoformat() if task_record.created_at else None,
-                "started_at": task_record.started_at.isoformat() if task_record.started_at else None,
-                "completed_at": task_record.completed_at.isoformat() if task_record.completed_at else None
+                "created_at": timestamp_to_iso(task_record.created_at),
+                "started_at": timestamp_to_iso(task_record.started_at),
+                "completed_at": timestamp_to_iso(task_record.completed_at)
             }
         elif task_record.status == 'started':
             return {
                 "state": "STARTED",
                 "task_id": task_id,
-                "created_at": task_record.created_at.isoformat() if task_record.created_at else None,
-                "started_at": task_record.started_at.isoformat() if task_record.started_at else None
+                "created_at": timestamp_to_iso(task_record.created_at),
+                "started_at": timestamp_to_iso(task_record.started_at)
             }
         else:  # pending
             return {
                 "state": "PENDING",
                 "task_id": task_id,
-                "created_at": task_record.created_at.isoformat() if task_record.created_at else None
+                "created_at": timestamp_to_iso(task_record.created_at)
             }
             
     except Exception as e:
