@@ -121,7 +121,7 @@ class SessionManager:
                 model_name=generation_data.get("model_name"),
                 lora_scale=generation_data.get("lora_scale"),
                 image_path=generation_data.get("image_path"),
-                metadata=generation_data.get("metadata"),
+                generation_metadata=generation_data.get("metadata"),
                 created_at=datetime.utcnow()
             )
             
@@ -157,7 +157,7 @@ class SessionManager:
                     "model_name": record.model_name,
                     "lora_scale": record.lora_scale,
                     "image_path": record.image_path,
-                    "metadata": record.metadata,
+                    "metadata": record.generation_metadata,
                     "created_at": record.created_at.isoformat()
                 })
             

@@ -16,12 +16,9 @@ from typing import Optional, Dict, Any, List
 from datetime import datetime, timedelta
 import json
 
-from drizzle_orm import Drizzle
-from drizzle_orm.sqlite import SQLiteDatabase
-from drizzle_orm.sqlite.schema import SQLiteTable, text
-from drizzle_orm.sqlite.schema import integer, text as sqlite_text, real, blob
-from sqlalchemy import create_engine
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Boolean, Text
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 import aiosqlite
 
@@ -32,53 +29,55 @@ logger = logging.getLogger(__name__)
 DATABASE_PATH = Path(__file__).parent / "dreamfast.db"
 DATABASE_URL = f"sqlite+aiosqlite:///{DATABASE_PATH}"
 
+# SQLAlchemy Base
+Base = declarative_base()
+
 # Global database instance
-drizzle_db: Optional[Drizzle] = None
 async_session: Optional[AsyncSession] = None
 
 # Database Schema Definitions
-class UserSessions(SQLiteTable):
+class UserSessions(Base):
     """User session storage table."""
     __tablename__ = "user_sessions"
     
-    id = integer("id").primary_key().autoincrement()
-    session_id = sqlite_text("session_id").not_null().unique()
-    user_data = sqlite_text("user_data")  # JSON string
-    created_at = sqlite_text("created_at").not_null()
-    updated_at = sqlite_text("updated_at").not_null()
-    expires_at = sqlite_text("expires_at").not_null()
-    is_active = integer("is_active").not_null().default(1)  # 1 for active, 0 for inactive
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    session_id = Column(String, unique=True, nullable=False)
+    user_data = Column(Text)  # JSON string
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
+    expires_at = Column(String, nullable=False)
+    is_active = Column(Integer, nullable=False, default=1)  # 1 for active, 0 for inactive
 
-class GenerationHistory(SQLiteTable):
+class GenerationHistory(Base):
     """Image generation history table."""
     __tablename__ = "generation_history"
     
-    id = integer("id").primary_key().autoincrement()
-    session_id = sqlite_text("session_id").not_null()
-    prompt = sqlite_text("prompt").not_null()
-    negative_prompt = sqlite_text("negative_prompt")
-    width = integer("width").not_null()
-    height = integer("height").not_null()
-    num_inference_steps = integer("num_inference_steps").not_null()
-    guidance_scale = real("guidance_scale").not_null()
-    seed = integer("seed")
-    scheduler = sqlite_text("scheduler").not_null()
-    model_name = sqlite_text("model_name")
-    lora_scale = real("lora_scale")
-    image_path = sqlite_text("image_path")  # Path to saved image
-    metadata = sqlite_text("metadata")  # JSON string with generation metadata
-    created_at = sqlite_text("created_at").not_null()
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    session_id = Column(String, nullable=False)
+    prompt = Column(Text, nullable=False)
+    negative_prompt = Column(Text)
+    width = Column(Integer, nullable=False)
+    height = Column(Integer, nullable=False)
+    num_inference_steps = Column(Integer, nullable=False)
+    guidance_scale = Column(Float, nullable=False)
+    seed = Column(Integer)
+    scheduler = Column(String, nullable=False)
+    model_name = Column(String)
+    lora_scale = Column(Float)
+    image_path = Column(String)  # Path to saved image
+    generation_metadata = Column(Text)  # JSON string with generation metadata
+    created_at = Column(String, nullable=False)
 
-class UserPreferences(SQLiteTable):
+class UserPreferences(Base):
     """User preferences and settings table."""
     __tablename__ = "user_preferences"
     
-    id = integer("id").primary_key().autoincrement()
-    session_id = sqlite_text("session_id").not_null()
-    preference_key = sqlite_text("preference_key").not_null()
-    preference_value = sqlite_text("preference_value").not_null()
-    created_at = sqlite_text("created_at").not_null()
-    updated_at = sqlite_text("updated_at").not_null()
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    session_id = Column(String, nullable=False)
+    preference_key = Column(String, nullable=False)
+    preference_value = Column(String, nullable=False)
+    created_at = Column(String, nullable=False)
+    updated_at = Column(String, nullable=False)
 
 # Database Models (Pydantic)
 from pydantic import BaseModel
@@ -108,7 +107,7 @@ class GenerationRecord(BaseModel):
     model_name: Optional[str] = None
     lora_scale: Optional[float] = None
     image_path: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
+    generation_metadata: Optional[Dict[str, Any]] = None
     created_at: datetime
 
 class UserPreference(BaseModel):
@@ -125,7 +124,6 @@ class DatabaseManager:
     """Database manager for handling all database operations."""
     
     def __init__(self):
-        self.db: Optional[Drizzle] = None
         self.engine = None
         self.session_factory = None
     
@@ -143,14 +141,11 @@ class DatabaseManager:
             )
             
             # Create session factory
-            self.session_factory = sessionmaker(
+            self.session_factory = async_sessionmaker(
                 self.engine,
                 class_=AsyncSession,
                 expire_on_commit=False
             )
-            
-            # Initialize Drizzle
-            self.db = Drizzle(self.engine)
             
             # Create tables
             await self.create_tables()
@@ -164,7 +159,11 @@ class DatabaseManager:
     async def create_tables(self):
         """Create database tables if they don't exist."""
         try:
-            # Create tables using raw SQL for better control
+            # Create tables using SQLAlchemy
+            async with self.engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            
+            # Also create tables using raw SQL for better control
             async with aiosqlite.connect(DATABASE_PATH) as db:
                 # User Sessions table
                 await db.execute("""
@@ -195,7 +194,7 @@ class DatabaseManager:
                         model_name TEXT,
                         lora_scale REAL,
                         image_path TEXT,
-                        metadata TEXT,
+                        generation_metadata TEXT,
                         created_at TEXT NOT NULL
                     )
                 """)
@@ -364,7 +363,7 @@ async def save_generation_record(record: GenerationRecord) -> int:
             INSERT INTO generation_history (
                 session_id, prompt, negative_prompt, width, height,
                 num_inference_steps, guidance_scale, seed, scheduler,
-                model_name, lora_scale, image_path, metadata, created_at
+                model_name, lora_scale, image_path, generation_metadata, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             record.session_id,
@@ -379,7 +378,7 @@ async def save_generation_record(record: GenerationRecord) -> int:
             record.model_name,
             record.lora_scale,
             record.image_path,
-            json.dumps(record.metadata) if record.metadata else None,
+            json.dumps(record.generation_metadata) if record.generation_metadata else None,
             record.created_at.isoformat()
         ))
         
@@ -392,7 +391,7 @@ async def get_generation_history(session_id: str, limit: int = 50) -> List[Gener
         async with db.execute("""
             SELECT id, session_id, prompt, negative_prompt, width, height,
                    num_inference_steps, guidance_scale, seed, scheduler,
-                   model_name, lora_scale, image_path, metadata, created_at
+                   model_name, lora_scale, image_path, generation_metadata, created_at
             FROM generation_history
             WHERE session_id = ?
             ORDER BY created_at DESC
@@ -416,7 +415,7 @@ async def get_generation_history(session_id: str, limit: int = 50) -> List[Gener
                     model_name=row[10],
                     lora_scale=row[11],
                     image_path=row[12],
-                    metadata=json.loads(row[13]) if row[13] else None,
+                    generation_metadata=json.loads(row[13]) if row[13] else None,
                     created_at=datetime.fromisoformat(row[14])
                 ))
             
@@ -475,9 +474,8 @@ async def get_all_user_preferences(session_id: str) -> Dict[str, str]:
 # Initialize database on module import
 async def initialize_database():
     """Initialize the database connection."""
-    global drizzle_db, async_session
+    global async_session
     await db_manager.initialize()
-    drizzle_db = db_manager.db
     async_session = db_manager.session_factory
 
 # Cleanup function
