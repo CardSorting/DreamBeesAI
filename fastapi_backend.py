@@ -514,6 +514,64 @@ async def list_models():
         logger.error(f"Failed to list models: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to list models: {str(e)}")
 
+@app.get("/models/lora", response_model=Dict[str, Any])
+async def list_lora_models():
+    """List all available LoRA models."""
+    try:
+        # Get LoRA directory path
+        model_base_path = Path(__file__).parent / "model" / "SDXL" / "LoRA"
+        
+        if not model_base_path.exists():
+            logger.warning(f"LoRA directory not found: {model_base_path}")
+            return {
+                "success": True,
+                "lora_models": {},
+                "lora_count": 0,
+                "message": "No LoRA directory found"
+            }
+        
+        # Find all .safetensors files in LoRA directory
+        lora_files = list(model_base_path.glob("*.safetensors"))
+        
+        lora_models = {}
+        for lora_file in lora_files:
+            model_name = lora_file.stem
+            
+            # Get file size
+            file_size_mb = lora_file.stat().st_size / (1024 * 1024)
+            
+            # Create LoRA model info
+            # For now, we'll use the filename as the trigger word, but this could be enhanced
+            # to read metadata from the .safetensors file in the future
+            trigger_word = model_name.lower().replace('_', ' ').replace('-', ' ')
+            
+            lora_models[model_name] = {
+                "name": model_name,
+                "path": str(lora_file),
+                "trigger_word": trigger_word,
+                "description": f"LoRA model: {model_name}",
+                "size_mb": round(file_size_mb, 2),
+                "is_favorite": False,  # Could be enhanced to persist favorites
+                "scale_range": {
+                    "min": 0.1,
+                    "max": 2.0,
+                    "default": 1.0
+                }
+            }
+        
+        logger.info(f"Found {len(lora_models)} LoRA models")
+        
+        return {
+            "success": True,
+            "lora_models": lora_models,
+            "lora_count": len(lora_models),
+            "message": f"Found {len(lora_models)} LoRA models"
+        }
+        
+    except Exception as e:
+        logger.error(f"Failed to list LoRA models: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to list LoRA models: {str(e)}")
+
 @app.get("/models/{model_name}", response_model=ModelInfo)
 async def get_model_info(model_name: str):
     """Get detailed information about a specific model."""

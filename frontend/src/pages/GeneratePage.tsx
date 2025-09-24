@@ -88,7 +88,9 @@ export default function GeneratePage() {
         guidance_scale: formData.guidance_scale,
         seed: formData.seed ? parseInt(formData.seed) : undefined,
         scheduler: formData.scheduler,
-        lora_scale: selectedLoRA ? parseFloat(formData.lora_scale) : undefined
+        lora_scale: parseFloat(formData.lora_scale),
+        additional_lora_model: selectedLoRA?.name || undefined,
+        additional_lora_scale: selectedLoRA ? parseFloat(formData.additional_lora_scale) : undefined
       })
       
       const taskId = taskResponse.task_id
@@ -296,22 +298,28 @@ export default function GeneratePage() {
   useEffect(() => {
     const loadLoRAModels = async () => {
       try {
-        // For now, we'll use a mock list of LoRA models
-        // In the future, this could be loaded from an API endpoint
-        const mockLoRAModels: LoRAModel[] = [
-          {
-            name: 'add-detail-xl',
-            path: '/model/NOOBAIXL/LoRA/add-detail-xl.safetensors',
-            trigger_word: 'add-detail',
-            description: 'Enhances detail and sharpness in SDXL images',
-            scale_range: { min: -3.0, max: 3.0, default: 1.5 }
-          },
-          // Add more LoRA models here as they become available
-        ]
-        setAvailableLoRAModels(mockLoRAModels)
+        console.log('Loading LoRA models from API...')
+        const response = await DreamFastAPI.getLoRAModels()
+        console.log('LoRA models response:', response)
+        
+        if (!response.success || !response.lora_models) {
+          console.error('Invalid LoRA models response:', response)
+          toast.error('Failed to load LoRA models from server')
+          return
+        }
+        
+        // Convert models object to array and filter out built-in LoRA
+        const allLoraModels = Object.values(response.lora_models) as LoRAModel[]
+        const loraModels = allLoraModels.filter(model => model.name !== 'add-detail-xl')
+        console.log('Loaded LoRA models:', loraModels.length, 'additional models available (excluding built-in add-detail-xl)')
+        setAvailableLoRAModels(loraModels)
+        
+        if (loraModels.length === 0) {
+          console.log('No additional LoRA models found (only built-in add-detail-xl is available)')
+        }
       } catch (error) {
         console.error('Failed to load LoRA models:', error)
-        toast.error('Failed to load LoRA models')
+        toast.error(`Failed to load LoRA models: ${error instanceof Error ? error.message : 'Unknown error'}`)
       }
     }
 

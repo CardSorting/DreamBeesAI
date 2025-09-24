@@ -23,6 +23,8 @@ export interface ImageGenerationRequest {
   seed?: number
   scheduler?: string
   lora_scale?: number
+  additional_lora_model?: string
+  additional_lora_scale?: number
 }
 
 export interface ImageGenerationResponse {

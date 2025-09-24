@@ -158,6 +158,17 @@ export class DreamFastAPI {
     return response.data
   }
 
+  static async getLoRAModels(): Promise<{
+    success: boolean
+    lora_models: Record<string, any>
+    lora_count: number
+    message?: string
+  }> {
+    // Note: Using direct axios call since this endpoint is not under /api prefix
+    const response = await axios.get('/models/lora')
+    return response.data
+  }
+
   static async switchModel(request: ModelSwitchRequest): Promise<ModelSwitchResponse> {
     const response = await api.post<ModelSwitchResponse>('/models/switch', request)
     return response.data
@@ -215,6 +226,8 @@ export class DreamFastAPI {
     seed?: number
     scheduler?: string
     lora_scale?: number
+    additional_lora_model?: string
+    additional_lora_scale?: number
   }): Promise<{
     created: number
     data: Array<{
@@ -249,6 +262,8 @@ export class DreamFastAPI {
     seed?: number
     scheduler?: string
     lora_scale?: number
+    additional_lora_model?: string
+    additional_lora_scale?: number
   }): Promise<{
     created: number
     data: Array<{
@@ -282,6 +297,8 @@ export class DreamFastAPI {
     seed?: number
     scheduler?: string
     lora_scale?: number
+    additional_lora_model?: string
+    additional_lora_scale?: number
   }): Promise<{
     task_id: string
     status: string
@@ -331,6 +348,8 @@ export class DreamFastAPI {
       seed?: number
       scheduler?: string
       lora_scale?: number
+      additional_lora_model?: string
+      additional_lora_scale?: number
     },
     onProgress: (progress: any) => void
   ): Promise<void> {

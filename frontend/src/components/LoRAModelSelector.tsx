@@ -52,6 +52,7 @@ export default function LoRAModelSelector({
       <div className="text-center py-4">
         <Sparkles className="h-8 w-8 text-gray-400 mx-auto mb-2" />
         <p className="text-sm text-gray-600">No additional LoRA models available</p>
+        <p className="text-xs text-gray-500 mt-1">Built-in add-detail-xl LoRA is already active</p>
       </div>
     )
   }
@@ -121,14 +122,19 @@ export default function LoRAModelSelector({
               className="relative bg-white rounded-xl shadow-xl max-w-4xl w-full max-h-[80vh] overflow-hidden"
             >
               {/* Header */}
-              <div className="flex items-center justify-between p-6 border-b border-gray-200">
-                <h2 className="text-xl font-semibold text-gray-900">Select Additional LoRA Model</h2>
-                <button
-                  onClick={() => setIsModalOpen(false)}
-                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-                >
-                  <X className="h-5 w-5 text-gray-500" />
-                </button>
+              <div className="p-6 border-b border-gray-200">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-xl font-semibold text-gray-900">Select Additional LoRA Model</h2>
+                    <p className="text-sm text-gray-600 mt-1">Built-in add-detail-xl LoRA is always active</p>
+                  </div>
+                  <button
+                    onClick={() => setIsModalOpen(false)}
+                    className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                  >
+                    <X className="h-5 w-5 text-gray-500" />
+                  </button>
+                </div>
               </div>
 
               {/* Tabs */}
@@ -178,7 +184,7 @@ export default function LoRAModelSelector({
                       <Sparkles className="h-5 w-5 text-gray-400" />
                       <div>
                         <div className="font-medium text-gray-900">None</div>
-                        <div className="text-sm text-gray-600">Use built-in LoRA only</div>
+                        <div className="text-sm text-gray-600">Use built-in add-detail-xl LoRA only</div>
                       </div>
                     </div>
                     {!selectedLoRA && (
