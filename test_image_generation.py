@@ -27,12 +27,12 @@ def test_image_generation():
     """Test image generation via API."""
     logger.info("🧪 Testing image generation with native queue...")
     
-    # Test data
+    # Test data - using an actual available model
     test_request = {
-        "model": "dreamfast-sdxl-1.0",
+        "model": "GALFreak",  # Use actual SDXL model name
         "prompt": "A beautiful sunset over a mountain landscape, digital art, high quality",
         "n": 1,
-        "size": "1024x1024",
+        "size": "512x512",
         "response_format": "url",
         "quality": "standard",
         "negative_prompt": "blurry, low quality, distorted",

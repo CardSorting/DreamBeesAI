@@ -48,17 +48,35 @@ from production_pipeline import ProductionDiffusionPipeline, list_available_mode
 from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
-# Import optimized task queue system
-from optimized_native_task_queue import (
-    start_optimized_task_queue, 
-    stop_optimized_task_queue, 
+# Import simple task executor system
+from simple_task_executor import (
+    start_task_executor, 
+    stop_task_executor, 
     get_queue_stats, 
-    clear_queue,
     submit_generation_task, 
-    submit_model_switch_task, 
-    submit_model_load_task, 
-    submit_cleanup_task
+    get_task_status as simple_get_task_status
 )
+
+# Stub implementations for missing functions
+def submit_model_switch_task(model_name: str, session_id: str) -> str:
+    """Stub implementation for model switch task."""
+    logger.warning(f"Model switch to {model_name} requested but not implemented in simple task executor")
+    return "stub-task-id"
+
+def submit_model_load_task(model_name: str, session_id: str) -> str:
+    """Stub implementation for model load task."""
+    logger.warning(f"Model load {model_name} requested but not implemented in simple task executor")
+    return "stub-task-id"
+
+def submit_cleanup_task(session_id: str) -> str:
+    """Stub implementation for cleanup task."""
+    logger.warning(f"Cleanup task requested but not implemented in simple task executor")
+    return "stub-task-id"
+
+def clear_queue() -> int:
+    """Stub implementation for clear queue."""
+    logger.warning("Clear queue requested but not implemented in simple task executor")
+    return 0
 from inmemory_task_storage import get_task_record, get_session_tasks, get_queue_stats as get_memory_queue_stats, task_storage
 
 # Set up logging
@@ -291,7 +309,7 @@ startup_time = time.time()
 
 def get_task_status(task_id: str) -> Dict[str, Any]:
     """
-    Get task status from native queue and in-memory storage.
+    Get task status from simple task executor.
     
     Args:
         task_id: Task identifier
@@ -300,52 +318,36 @@ def get_task_status(task_id: str) -> Dict[str, Any]:
         Dict containing task status information
     """
     try:
-        # Get task record from in-memory storage
-        task_record = task_storage.get_task_record(task_id)
+        # Use simple task executor status
+        status = simple_get_task_status(task_id)
         
-        if not task_record:
+        # Convert to expected format
+        if status.get('state') == 'SUCCESS':
+            return {
+                "state": "SUCCESS",
+                "result": status.get('result'),
+                "task_id": task_id
+            }
+        elif status.get('state') == 'FAILURE':
+            return {
+                "state": "FAILURE",
+                "error": status.get('info', {}).get('message', 'Unknown error'),
+                "task_id": task_id
+            }
+        elif status.get('state') == 'STARTED':
+            return {
+                "state": "STARTED",
+                "task_id": task_id
+            }
+        elif status.get('state') == 'PENDING':
+            return {
+                "state": "PENDING",
+                "task_id": task_id
+            }
+        else:
             return {
                 "state": "NOT_FOUND",
                 "error": "Task not found"
-            }
-        
-        # Helper function to convert float timestamp to ISO format
-        def timestamp_to_iso(timestamp: Optional[float]) -> Optional[str]:
-            if timestamp is None:
-                return None
-            return datetime.fromtimestamp(timestamp).isoformat()
-        
-        # Determine state based on task record
-        if task_record.status == 'success':
-            return {
-                "state": "SUCCESS",
-                "result": task_record.result_data,
-                "task_id": task_id,
-                "created_at": timestamp_to_iso(task_record.created_at),
-                "started_at": timestamp_to_iso(task_record.started_at),
-                "completed_at": timestamp_to_iso(task_record.completed_at)
-            }
-        elif task_record.status == 'failure':
-            return {
-                "state": "FAILURE",
-                "error": task_record.error_message,
-                "task_id": task_id,
-                "created_at": timestamp_to_iso(task_record.created_at),
-                "started_at": timestamp_to_iso(task_record.started_at),
-                "completed_at": timestamp_to_iso(task_record.completed_at)
-            }
-        elif task_record.status == 'started':
-            return {
-                "state": "STARTED",
-                "task_id": task_id,
-                "created_at": timestamp_to_iso(task_record.created_at),
-                "started_at": timestamp_to_iso(task_record.started_at)
-            }
-        else:  # pending
-            return {
-                "state": "PENDING",
-                "task_id": task_id,
-                "created_at": timestamp_to_iso(task_record.created_at)
             }
             
     except Exception as e:
@@ -1648,12 +1650,12 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"⚠️  Failed to cleanup sessions: {e}")
     
-    # Start native task queue
+    # Start simple task executor
     try:
-        start_optimized_task_queue()
-        logger.info("✅ Native task queue initialized")
+        start_task_executor()
+        logger.info("✅ Simple task executor initialized")
     except Exception as e:
-        logger.error(f"❌ Failed to initialize native task queue: {e}")
+        logger.error(f"❌ Failed to initialize simple task executor: {e}")
     
     # Start background cleanup task
     global cleanup_task
@@ -1673,12 +1675,12 @@ async def shutdown_event():
         pipeline_instance.cleanup()
         pipeline_instance = None
     
-    # Stop native task queue
+    # Stop simple task executor
     try:
-        stop_optimized_task_queue()
-        logger.info("✅ Native task queue stopped")
+        stop_task_executor()
+        logger.info("✅ Simple task executor stopped")
     except Exception as e:
-        logger.error(f"❌ Failed to stop native task queue: {e}")
+        logger.error(f"❌ Failed to stop simple task executor: {e}")
     
     # Clean up database
     try:

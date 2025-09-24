@@ -58,8 +58,7 @@ class SimpleTaskExecutor:
             session_id=session_id,
             task_type='generation',
             status='pending',
-            request_data=request_data,
-            priority=0
+            request_data=request_data
         )
         
         # Store task
