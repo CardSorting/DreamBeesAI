@@ -1106,6 +1106,72 @@ async def fix_image_metadata(filename: str, session_id: str = Depends(get_curren
         logger.error(f"Failed to fix metadata for {filename}: {e}")
         return {"success": False, "error": str(e)}
 
+@app.delete("/gallery/image/{filename}")
+async def delete_image(filename: str, session_id: str = Depends(get_current_session)):
+    """Delete an image from the gallery and its associated database record."""
+    try:
+        import aiosqlite
+        from database import DATABASE_PATH
+        import os
+        
+        # Validate filename to prevent directory traversal
+        if not filename or '..' in filename or '/' in filename or '\\' in filename:
+            return {"success": False, "error": "Invalid filename"}
+        
+        # Ensure filename has .png extension
+        if not filename.endswith('.png'):
+            filename += '.png'
+        
+        # Construct file path
+        generated_dir = frontend_public_path / "generated"
+        image_path = generated_dir / filename
+        
+        # Check if file exists
+        if not image_path.exists():
+            return {"success": False, "error": "Image file not found"}
+        
+        # Find and delete the associated database record
+        image_db_path = f"/public/generated/{filename}"
+        deleted_record_id = None
+        
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            # Find the record with this image path
+            async with db.execute("""
+                SELECT id FROM generation_history
+                WHERE image_path = ?
+                ORDER BY created_at DESC
+                LIMIT 1
+            """, (image_db_path,)) as cursor:
+                row = await cursor.fetchone()
+                
+                if row:
+                    deleted_record_id = row[0]
+                    # Delete the database record
+                    await db.execute("""
+                        DELETE FROM generation_history
+                        WHERE id = ?
+                    """, (deleted_record_id,))
+                    await db.commit()
+                    logger.info(f"Deleted database record {deleted_record_id} for image {filename}")
+        
+        # Delete the physical file
+        try:
+            os.remove(image_path)
+            logger.info(f"Deleted image file: {image_path}")
+        except OSError as e:
+            logger.error(f"Failed to delete image file {image_path}: {e}")
+            return {"success": False, "error": f"Failed to delete image file: {str(e)}"}
+        
+        return {
+            "success": True,
+            "message": f"Successfully deleted image {filename}",
+            "deleted_record_id": deleted_record_id
+        }
+        
+    except Exception as e:
+        logger.error(f"Failed to delete image {filename}: {e}")
+        return {"success": False, "error": str(e)}
+
 @app.post("/cleanup")
 async def cleanup_resources(pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)):
     """Clean up pipeline resources."""

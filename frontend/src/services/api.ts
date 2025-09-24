@@ -458,6 +458,21 @@ export class DreamFastAPI {
       return { success: false, error: errorMessage }
     }
   }
+
+  static async deleteImage(filename: string): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      // Use direct axios call since this endpoint is not under /api prefix
+      const response = await axios.delete(`/gallery/image/${filename}`, {
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      })
+      return response.data
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to delete image'
+      return { success: false, error: errorMessage }
+    }
+  }
 }
 
 export default DreamFastAPI

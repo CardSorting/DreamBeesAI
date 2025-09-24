@@ -23,6 +23,7 @@ import {
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { sessionManager } from '../services/session'
+import ConfirmDialog from '../components/ConfirmDialog'
 
 interface GenerationRecord {
   id?: number
@@ -47,6 +48,7 @@ export default function ImageDetailPage() {
   const [generationRecord, setGenerationRecord] = useState<GenerationRecord | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
   // Load generation record for the image
   const loadGenerationRecord = async () => {
@@ -153,9 +155,30 @@ export default function ImageDetailPage() {
     }
   }
 
-  // Delete image (placeholder - would need backend implementation)
+  // Show delete confirmation dialog
   const handleDelete = () => {
-    toast.error('Delete functionality not yet implemented')
+    setShowDeleteConfirm(true)
+  }
+
+  // Confirm delete action
+  const handleConfirmDelete = async () => {
+    if (!filename) return
+    
+    try {
+      const result = await DreamFastAPI.deleteImage(filename)
+      
+      if (result.success) {
+        toast.success('Image deleted successfully!')
+        // Navigate back to gallery after successful deletion
+        navigate('/gallery')
+      } else {
+        toast.error(result.error || 'Failed to delete image')
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to delete image'
+      toast.error(errorMessage)
+      console.error('Delete error:', error)
+    }
   }
 
   // Load data on component mount
@@ -458,6 +481,18 @@ export default function ImageDetailPage() {
           </motion.div>
         </div>
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={handleConfirmDelete}
+        title="Delete Image"
+        message={`Are you sure you want to delete "${filename}"?\n\nThis action cannot be undone and will permanently remove the image from your gallery.`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        type="danger"
+      />
     </div>
   )
 }
