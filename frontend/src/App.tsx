@@ -6,6 +6,7 @@ import HomePage from './pages/HomePage'
 import GeneratePage from './pages/GeneratePage'
 import ModelsPage from './pages/ModelsPage'
 import GalleryPage from './pages/GalleryPage'
+import ImageDetailPage from './pages/ImageDetailPage'
 import { sessionManager } from './services/session'
 
 function App() {
@@ -56,6 +57,7 @@ function App() {
           <Route path="/generate" element={<GeneratePage />} />
           <Route path="/models" element={<ModelsPage />} />
           <Route path="/gallery" element={<GalleryPage />} />
+          <Route path="/gallery/:filename" element={<ImageDetailPage />} />
         </Routes>
       </Layout>
     </motion.div>

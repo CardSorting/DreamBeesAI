@@ -206,8 +206,8 @@ export default function GeneratePage() {
     }
 
     setIsGenerating(true)
-    setProgress(1) // Start with 1% to show something is happening
-    setCurrentStep('Starting generation...')
+    setProgress(0) // Start with 0% - we'll show meaningful steps instead
+    setCurrentStep('Initializing generation...')
     setError(null)
     setResult(null)
 
@@ -216,17 +216,6 @@ export default function GeneratePage() {
       clearInterval(progressInterval)
       setProgressInterval(null)
     }
-
-    // Start a fallback progress simulation in case streaming doesn't work properly
-    const fallbackInterval = setInterval(() => {
-      setProgress(prev => {
-        if (prev < 90 && isGenerating) {
-          return Math.min(prev + Math.random() * 2, 90)
-        }
-        return prev
-      })
-    }, 500)
-    setProgressInterval(fallbackInterval)
 
     try {
       const request = {
@@ -240,48 +229,30 @@ export default function GeneratePage() {
       }
 
       await DreamFastAPI.generateImageStream(request, (progress) => {
+        // Update current step with meaningful messages
         setCurrentStep(progress.message || 'Processing...')
         
-        // Better progress tracking based on status
+        // Simple progress tracking based on status - no complex simulation
         switch (progress.status) {
           case 'starting':
-            // Clear fallback interval and start proper progress tracking
-            if (progressInterval) {
-              clearInterval(progressInterval)
-            }
-            setProgress(5)
-            // Start a progress simulation during inference
-            const interval = setInterval(() => {
-              setProgress(prev => {
-                if (prev < 90) {
-                  return Math.min(prev + Math.random() * 3, 90)
-                }
-                return prev
-              })
-            }, 200)
-            setProgressInterval(interval)
+            setProgress(10)
+            setCurrentStep('Loading model and preparing generation...')
             break
           case 'inference_complete':
-            // Clear the simulation interval
-            if (progressInterval) {
-              clearInterval(progressInterval)
-              setProgressInterval(null)
-            }
-            setProgress(95)
+            setProgress(90)
+            setCurrentStep('Processing complete, finalizing image...')
             break
           case 'complete':
             setProgress(100)
+            setCurrentStep('Generation complete!')
             break
           case 'error':
-            // Clear interval on error
-            if (progressInterval) {
-              clearInterval(progressInterval)
-              setProgressInterval(null)
-            }
             setProgress(0)
+            setCurrentStep('')
             break
           default:
-            setProgress(10)
+            // For other statuses, show a generic processing message
+            setCurrentStep('Generating image...')
         }
 
         if (progress.status === 'complete' && progress.success) {
@@ -635,7 +606,7 @@ export default function GeneratePage() {
                   {isGenerating ? (
                     <>
                       <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
-                      Generating... {Math.round(progress)}%
+                      Generating Image...
                     </>
                   ) : (
                     <>
@@ -651,16 +622,26 @@ export default function GeneratePage() {
             {isGenerating && (
               <div className="card">
                 <div className="card-body">
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-sm">
-                      <span>{currentStep}</span>
-                      <span>{Math.round(progress)}%</span>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-gray-700">{currentStep}</span>
+                      <div className="flex items-center space-x-2">
+                        <RefreshCw className="h-4 w-4 animate-spin text-primary-600" />
+                        <span className="text-xs text-gray-500">Processing...</span>
+                      </div>
                     </div>
                     <div className="progress-bar">
                       <div 
-                        className="progress-fill bg-primary-500"
+                        className="progress-fill bg-primary-500 transition-all duration-300 ease-out"
                         style={{ width: `${progress}%` }}
                       />
+                    </div>
+                    <div className="text-xs text-gray-500 text-center">
+                      {progress === 0 && 'Initializing...'}
+                      {progress > 0 && progress < 10 && 'Preparing generation...'}
+                      {progress >= 10 && progress < 90 && 'Generating image...'}
+                      {progress >= 90 && progress < 100 && 'Finalizing...'}
+                      {progress === 100 && 'Complete!'}
                     </div>
                   </div>
                 </div>
