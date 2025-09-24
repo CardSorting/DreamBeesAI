@@ -40,6 +40,7 @@ export default function GeneratePage() {
   const [totalSteps, setTotalSteps] = useState<number>(0)
   const [completedSteps, setCompletedSteps] = useState<number>(0)
   const [elapsedTime, setElapsedTime] = useState<number>(0)
+  const [startTime, setStartTime] = useState<number | null>(null)
   
   // Async task states removed - using OpenAI-compatible synchronous API
 
@@ -64,6 +65,14 @@ export default function GeneratePage() {
       setError(null)
       setResult(null)
       
+      // Reset progress states and start timer
+      setProgress(0)
+      setCurrentStep('')
+      setCurrentPhase('')
+      setTotalSteps(0)
+      setCompletedSteps(0)
+      setElapsedTime(0)
+      setStartTime(Date.now())
       
       // Generate image using OpenAI-compatible API
       const response = await DreamFastAPI.generateImage({
@@ -119,7 +128,16 @@ export default function GeneratePage() {
       console.error('Failed to submit task:', error)
       setError(error instanceof Error ? error.message : 'Failed to submit generation task')
       toast.error('Failed to submit generation task')
+    } finally {
+      // Always reset generation state when done
       setIsGenerating(false)
+      setProgress(0)
+      setCurrentStep('')
+      setCurrentPhase('')
+      setTotalSteps(0)
+      setCompletedSteps(0)
+      setElapsedTime(0)
+      setStartTime(null)
     }
   }
 
@@ -357,6 +375,8 @@ export default function GeneratePage() {
     setTotalSteps(0)
     setCompletedSteps(0)
     setElapsedTime(0)
+    setIsGenerating(false)
+    setStartTime(null)
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -365,8 +385,24 @@ export default function GeneratePage() {
     }
   }
 
-  // Update elapsed time for all active tasks every second
-  // Task timers removed - using OpenAI-compatible synchronous API
+  // Timer for elapsed time during generation
+  useEffect(() => {
+    let timer: number | null = null
+    
+    if (isGenerating && startTime) {
+      timer = setInterval(() => {
+        const now = Date.now()
+        const elapsed = Math.floor((now - startTime) / 1000)
+        setElapsedTime(elapsed)
+      }, 100) // Update every 100ms for smooth counting
+    }
+    
+    return () => {
+      if (timer) {
+        clearInterval(timer)
+      }
+    }
+  }, [isGenerating, startTime])
 
   // Cleanup interval on unmount
   useEffect(() => {
