@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
 import ModelSelector from '../components/ModelSelector'
+import LoRAModelSelector from '../components/LoRAModelSelector'
 
 const defaultFormData: GenerationFormData = {
   prompt: '',
@@ -30,6 +31,7 @@ export default function GeneratePage() {
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([])
   const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null)
   const [availableLoRAModels, setAvailableLoRAModels] = useState<LoRAModel[]>([])
+  const [selectedLoRA, setSelectedLoRA] = useState<LoRAModel | null>(null)
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
   const [progressInterval, setProgressInterval] = useState<number | null>(null)
 
@@ -94,24 +96,24 @@ export default function GeneratePage() {
   }
 
   // Handle LoRA model selection
-  const handleLoRAModelSelect = (loraModelName: string) => {
-    const selectedLoRA = availableLoRAModels.find(lora => lora.name === loraModelName)
+  const handleLoRASelect = (lora: LoRAModel | null) => {
+    setSelectedLoRA(lora)
     
-    if (selectedLoRA) {
+    if (lora) {
       // Add trigger word to prompt if not already present
-      const triggerWord = selectedLoRA.trigger_word
+      const triggerWord = lora.trigger_word
       const currentPrompt = formData.prompt
       
       if (!currentPrompt.toLowerCase().includes(triggerWord.toLowerCase())) {
         const newPrompt = currentPrompt ? `${currentPrompt}, ${triggerWord}` : triggerWord
         setFormData(prev => ({ 
           ...prev, 
-          additional_lora_model: loraModelName,
+          additional_lora_model: lora.name,
           prompt: newPrompt
         }))
         toast.success(`Added trigger word "${triggerWord}" to prompt`)
       } else {
-        setFormData(prev => ({ ...prev, additional_lora_model: loraModelName }))
+        setFormData(prev => ({ ...prev, additional_lora_model: lora.name }))
       }
     } else {
       setFormData(prev => ({ ...prev, additional_lora_model: '' }))
@@ -153,9 +155,8 @@ export default function GeneratePage() {
         ...formData,
         seed: formData.seed ? parseInt(formData.seed) : undefined,
         lora_scale: formData.lora_scale ? parseFloat(formData.lora_scale) : undefined,
-        lora_model: formData.additional_lora_model || undefined,
-        lora_trigger_word: formData.additional_lora_model ? 
-          availableLoRAModels.find(lora => lora.name === formData.additional_lora_model)?.trigger_word : undefined,
+        lora_model: selectedLoRA?.name || undefined,
+        lora_trigger_word: selectedLoRA?.trigger_word || undefined,
         return_image: true,
         return_metadata: true,
       }
@@ -465,20 +466,14 @@ export default function GeneratePage() {
 
                     <div>
                       <label className="label">Additional LoRA Model</label>
-                      <select
-                        value={formData.additional_lora_model || ''}
-                        onChange={(e) => handleLoRAModelSelect(e.target.value)}
-                        className="input"
-                      >
-                        <option value="">None (use built-in LoRA only)</option>
-                        {availableLoRAModels.map((lora) => (
-                          <option key={lora.name} value={lora.name}>
-                            {lora.name} - {lora.description}
-                          </option>
-                        ))}
-                      </select>
-                      {formData.additional_lora_model && (
-                        <div className="mt-2">
+                      <LoRAModelSelector
+                        loraModels={availableLoRAModels}
+                        selectedLoRA={selectedLoRA}
+                        onLoRASelect={handleLoRASelect}
+                        builtInLoRAName="add-detail-xl"
+                      />
+                      {selectedLoRA && (
+                        <div className="mt-4">
                           <label className="label">Additional LoRA Scale</label>
                           <input
                             type="range"
