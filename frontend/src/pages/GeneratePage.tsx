@@ -44,6 +44,7 @@ export default function GeneratePage() {
   const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
   const [queueStats, setQueueStats] = useState<{active_tasks: number, pending_tasks: number, total_queued: number} | null>(null)
   const [submittedTasks, setSubmittedTasks] = useState<string[]>([])
+  const [showSubmissionFeedback, setShowSubmissionFeedback] = useState(false)
 
 
   // Helper function to format time remaining
@@ -78,6 +79,10 @@ export default function GeneratePage() {
         setElapsedTime(0)
         setStartTime(Date.now())
       }
+      
+      // Show brief submission feedback
+      setShowSubmissionFeedback(true)
+      setTimeout(() => setShowSubmissionFeedback(false), 2000) // Hide after 2 seconds
       
       // Submit task asynchronously (non-blocking)
       const taskResponse = await DreamFastAPI.submitGenerationTask({
@@ -483,6 +488,7 @@ export default function GeneratePage() {
     setStartTime(null)
     setCurrentTaskId(null)
     setSubmittedTasks([])
+    setShowSubmissionFeedback(false)
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -810,8 +816,8 @@ export default function GeneratePage() {
                     </>
                   )}
                 </button>
-                {isGenerating && (
-                  <div className="text-center text-sm text-gray-600 mt-2">
+                {isGenerating && showSubmissionFeedback && (
+                  <div className="text-center text-sm text-gray-600 mt-2 animate-pulse">
                     {submittedTasks.length > 1 
                       ? 'Your task has been queued! You can submit more tasks while waiting.' 
                       : 'Task submitted successfully! Processing in background...'
