@@ -233,14 +233,21 @@ export class DreamFastAPI {
   // Helper method to save image to public directory
   static async saveImageToPublic(base64Data: string, filename: string = 'generated_image.png'): Promise<{ success: boolean; url?: string; error?: string }> {
     try {
-      const response = await api.post('/save-image', {
+      console.log('💾 Saving image to gallery:', filename)
+      console.log('📊 Base64 data length:', base64Data.length)
+      console.log('📊 Base64 data preview:', base64Data.substring(0, 50) + '...')
+      
+      // Use direct axios call since this endpoint is not under /api prefix
+      const response = await axios.post('/save-image', {
         image_data: base64Data,
         filename: filename
       })
+      
+      console.log('✅ Save image response:', response.data)
       return { success: true, url: response.data.url }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to save image'
-      console.error('Failed to save image to public directory:', error)
+      console.error('❌ Failed to save image to public directory:', error)
       return { success: false, error: errorMessage }
     }
   }
@@ -253,11 +260,14 @@ export class DreamFastAPI {
   // Helper method to get list of saved images
   static async getSavedImages(): Promise<{ success: boolean; images?: string[]; error?: string }> {
     try {
-      const response = await api.get('/gallery/images')
+      console.log('🚀 Making API call to /gallery/images')
+      // Use direct axios call since this endpoint is not under /api prefix
+      const response = await axios.get('/gallery/images')
+      console.log('📡 Gallery API response:', response.data)
       return { success: true, images: response.data.images }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Failed to load gallery images'
-      console.error('Failed to load gallery images:', error)
+      console.error('❌ Failed to load gallery images:', error)
       return { success: false, error: errorMessage }
     }
   }

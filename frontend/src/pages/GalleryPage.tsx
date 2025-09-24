@@ -23,8 +23,9 @@ interface SavedImage {
 export default function GalleryPage() {
   const navigate = useNavigate()
   const [images, setImages] = useState<SavedImage[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [initialLoad, setInitialLoad] = useState(true)
 
 
   // Load saved images
@@ -36,7 +37,9 @@ export default function GalleryPage() {
     setError(null)
     
     try {
+      console.log('🔄 Loading gallery images...')
       const result = await DreamFastAPI.getSavedImages()
+      console.log('📸 Gallery API result:', result)
       
       if (result.success && result.images) {
         // Convert filenames to full URLs
@@ -46,6 +49,7 @@ export default function GalleryPage() {
           created_at: extractDateFromFilename(filename)
         }))
         setImages(imageList)
+        console.log('✅ Loaded images:', imageList)
         
         // Only show success toast if we loaded images
         if (imageList.length > 0) {
@@ -55,10 +59,12 @@ export default function GalleryPage() {
         // If API returns success but no images, that's okay
         if (result.success && (!result.images || result.images.length === 0)) {
           setImages([])
+          console.log('📭 No images in gallery')
         } else {
           const errorMsg = result.error || 'Failed to load images'
           setError(errorMsg)
           toast.error(errorMsg)
+          console.error('❌ Gallery API error:', errorMsg)
         }
       }
     } catch (error) {
@@ -78,9 +84,11 @@ export default function GalleryPage() {
         toast.error(errorMessage)
       }
       
-      console.error('Gallery loading error:', error)
+      console.error('❌ Gallery loading error:', error)
     } finally {
       setLoading(false)
+      setInitialLoad(false)
+      console.log('🏁 Gallery loading finished')
     }
   }
 
@@ -142,7 +150,7 @@ export default function GalleryPage() {
 
 
             {/* Loading State with Skeleton */}
-            {loading && (
+            {(loading || initialLoad) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
             {Array.from({ length: 8 }).map((_, index) => (
               <motion.div
@@ -168,7 +176,7 @@ export default function GalleryPage() {
         )}
 
         {/* Error State */}
-        {error && !loading && (
+        {error && !loading && !initialLoad && (
           <div className="card border-red-200 bg-red-50">
             <div className="card-body">
               <div className="flex items-center text-red-800 mb-4">
@@ -201,7 +209,7 @@ export default function GalleryPage() {
         )}
 
         {/* Empty State */}
-        {!loading && !error && images.length === 0 && (
+        {!loading && !initialLoad && !error && images.length === 0 && (
           <div className="card">
             <div className="card-body text-center py-12">
               <FileImage className="h-16 w-16 text-gray-400 mx-auto mb-4" />
@@ -221,7 +229,7 @@ export default function GalleryPage() {
         )}
 
         {/* Image Grid */}
-        {!loading && !error && images.length > 0 && (
+        {!loading && !initialLoad && !error && images.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
             {images.map((image, index) => (
               <motion.div
@@ -283,7 +291,7 @@ export default function GalleryPage() {
         )}
 
         {/* Image Count */}
-        {!loading && !error && images.length > 0 && (
+        {!loading && !initialLoad && !error && images.length > 0 && (
           <div className="mt-8 text-center">
             <p className="text-sm text-gray-500">
               {images.length} {images.length === 1 ? 'image' : 'images'} in gallery
