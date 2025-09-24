@@ -6,28 +6,38 @@ export interface ApiResponse<T = any> {
   data?: T
 }
 
+// OpenAI-compatible Image Generation Types
 export interface ImageGenerationRequest {
+  model: string
   prompt: string
+  n?: number
+  size?: string
+  response_format?: 'url' | 'b64_json'
+  quality?: 'standard' | 'hd'
+  style?: 'vivid' | 'natural'
+  user?: string
+  // DreamFast-specific extensions
   negative_prompt?: string
-  width: number
-  height: number
-  num_inference_steps: number
-  guidance_scale: number
+  num_inference_steps?: number
+  guidance_scale?: number
   seed?: number
-  scheduler: string
-  model_name?: string
+  scheduler?: string
   lora_scale?: number
-  lora_model?: string
-  lora_trigger_word?: string
-  return_image: boolean
-  return_metadata: boolean
 }
 
 export interface ImageGenerationResponse {
-  success: boolean
-  image_data?: string
+  created: number
+  data: Array<{
+    url?: string
+    b64_json?: string
+    revised_prompt?: string
+  }>
+  usage?: {
+    prompt_tokens: number
+    completion_tokens: number
+    total_tokens: number
+  }
   metadata?: GenerationMetadata
-  error?: string
 }
 
 export interface GenerationMetadata {
@@ -206,5 +216,12 @@ export interface GenerationFormData {
   lora_scale: string
   additional_lora_model?: string
   additional_lora_scale: string
+  // OpenAI-compatible fields
+  n?: number
+  size?: string
+  response_format?: 'url' | 'b64_json'
+  quality?: 'standard' | 'hd'
+  style?: 'vivid' | 'natural'
+  user?: string
 }
 

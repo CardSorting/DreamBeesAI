@@ -632,8 +632,8 @@ async def create_image_generation(
         # Extract dimensions from size
         width, height = request.get_dimensions()
         
-        # Convert OpenAI-style request to internal format
-        internal_request = {
+        # Use OpenAI request format directly - no internal conversion
+        generation_params = {
             "prompt": request.prompt,
             "negative_prompt": request.negative_prompt,
             "width": width,
@@ -648,8 +648,8 @@ async def create_image_generation(
             "return_metadata": True
         }
         
-        # Submit task to task executor
-        task_id = submit_generation_task(internal_request, session_id)
+        # Submit task to task executor with OpenAI format
+        task_id = submit_generation_task(generation_params, session_id)
         
         # Wait for completion (for OpenAI compatibility, we'll wait synchronously)
         max_wait_time = 10 * 60  # 10 minutes
@@ -768,8 +768,8 @@ async def create_image_generation_stream(
             # Extract dimensions from size
             width, height = request.get_dimensions()
             
-            # Convert OpenAI-style request to internal format
-            internal_request = {
+            # Use OpenAI request format directly - no internal conversion
+            generation_params = {
                 "prompt": request.prompt,
                 "negative_prompt": request.negative_prompt,
                 "width": width,
@@ -784,8 +784,8 @@ async def create_image_generation_stream(
                 "return_metadata": True
             }
             
-            # Submit task to task executor
-            task_id = submit_generation_task(internal_request, session_id)
+            # Submit task to task executor with OpenAI format
+            task_id = submit_generation_task(generation_params, session_id)
             
             # Wait for completion with progress updates
             max_wait_time = 10 * 60  # 10 minutes

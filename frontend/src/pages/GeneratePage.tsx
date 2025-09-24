@@ -82,28 +82,38 @@ export default function GeneratePage() {
         lora_scale: selectedLoRA ? parseFloat(formData.lora_scale) : undefined
       })
       
-      if (response.success && response.image_data) {
+      if (response.data && response.data.length > 0) {
+        const imageData = response.data[0]
+        const imageUrl = imageData.url
+        const base64Data = imageData.b64_json
+        
         setResult({
-          image_data: response.image_data,
+          image_data: base64Data || imageUrl,
           metadata: response.metadata
         })
         toast.success('Image generated successfully!')
         
         // Auto-save to gallery if image data is present
-        if (response.image_data) {
+        if (base64Data || imageUrl) {
           const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
           const filename = `dreamfast-${timestamp}.png`
           
-          const saveResult = await DreamFastAPI.saveImageToPublic(response.image_data, filename)
-          if (saveResult.success) {
-            setSavedImageUrl(saveResult.url || null)
-            toast.success('Image saved to gallery!')
-          } else {
-            console.warn('Failed to save image to gallery:', saveResult.error)
+          // If we have base64 data, save it directly
+          if (base64Data) {
+            const saveResult = await DreamFastAPI.saveImageToPublic(base64Data, filename)
+            if (saveResult.success) {
+              setSavedImageUrl(saveResult.url || null)
+              toast.success('Image saved to gallery!')
+            } else {
+              console.warn('Failed to save image to gallery:', saveResult.error)
+            }
+          } else if (imageUrl) {
+            // If we have a URL, set it directly
+            setSavedImageUrl(imageUrl)
           }
         }
       } else {
-        throw new Error(response.error || 'Generation failed')
+        throw new Error('No image data received')
       }
     } catch (error) {
       console.error('Failed to submit task:', error)

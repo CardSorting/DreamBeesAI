@@ -240,30 +240,20 @@ export class DreamFastAPI {
     scheduler?: string
     lora_scale?: number
   }): Promise<{
-    success: boolean
-    image_data?: string
-    metadata?: Record<string, any>
-    error?: string
-  }> {
-    try {
-      const response = await this.createImageGeneration(request)
-      
-      // Convert OpenAI response to legacy format for compatibility
-      const imageData = response.data[0]
-      const imageUrl = imageData.url
-      const base64Data = imageData.b64_json
-      
-      return {
-        success: true,
-        image_data: base64Data || imageUrl,
-        metadata: response.metadata
-      }
-    } catch (error) {
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : 'Generation failed'
-      }
+    created: number
+    data: Array<{
+      url?: string
+      b64_json?: string
+      revised_prompt?: string
+    }>
+    usage?: {
+      prompt_tokens: number
+      completion_tokens: number
+      total_tokens: number
     }
+    metadata?: Record<string, any>
+  }> {
+    return await this.createImageGeneration(request)
   }
 
   // OpenAI-compatible Streaming Generation
