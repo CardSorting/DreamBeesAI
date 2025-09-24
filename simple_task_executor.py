@@ -130,30 +130,34 @@ class SimpleTaskExecutor:
                 # Update task status to success
                 task_storage.update_task_status(task_id, 'success', response_data)
                 
-                # Save generation record to database
-                try:
-                    from fastapi_backend import save_generation_to_session, ImageGenerationRequest
-                    
-                    # Ensure model field is present for ImageGenerationRequest
-                    request_data_for_db = request_data.copy()
-                    if 'model_name' in request_data_for_db and 'model' not in request_data_for_db:
-                        request_data_for_db['model'] = request_data_for_db['model_name']
-                    
-                    # Create request object from request_data
-                    request = ImageGenerationRequest(**request_data_for_db)
-                    
-                    # Save to database
-                    loop.run_until_complete(save_generation_to_session(
-                        session_id=session_id,
-                        request=request,
-                        metadata=response_data['metadata'],
-                        image_data=response_data.get('image_data')
-                    ))
-                    
-                    logger.info(f"✅ Saved generation record to database for task {task_id}")
-                    
-                except Exception as e:
-                    logger.error(f"❌ Failed to save generation record to database: {e}")
+                # Save generation record to database (skip for API-only requests)
+                if not request_data.get('api_only', False):
+                    try:
+                        from fastapi_backend import save_generation_to_session, ImageGenerationRequest
+                        
+                        # Ensure model field is present for ImageGenerationRequest
+                        request_data_for_db = request_data.copy()
+                        if 'model_name' in request_data_for_db and 'model' not in request_data_for_db:
+                            request_data_for_db['model'] = request_data_for_db['model_name']
+                        
+                        # Create request object from request_data
+                        request = ImageGenerationRequest(**request_data_for_db)
+                        
+                        # Save to database
+                        loop.run_until_complete(save_generation_to_session(
+                            session_id=session_id,
+                            request=request,
+                            metadata=response_data['metadata'],
+                            image_data=response_data.get('image_data'),
+                            api_only=False  # This is a regular UI request, not API-only
+                        ))
+                        
+                        logger.info(f"✅ Saved generation record to database for task {task_id}")
+                        
+                    except Exception as e:
+                        logger.error(f"❌ Failed to save generation record to database: {e}")
+                else:
+                    logger.info(f"🚫 Skipping database save for API-only request {task_id}")
                 
                 logger.info(f"✅ Image generation task {task_id} completed successfully")
                 

@@ -44,7 +44,7 @@ class DreamFastClient:
         prompt: str,
         n: int = 1,
         size: str = "1024x1024",
-        response_format: str = "url",
+        response_format: str = "b64_json",
         quality: str = "standard",
         style: Optional[str] = None,
         user: Optional[str] = None,
@@ -151,7 +151,7 @@ async def basic_image_generation():
                 model="dreamfast-sdxl-1.0",
                 prompt="A beautiful sunset over mountains with a lake in the foreground",
                 size="1024x1024",
-                response_format="url"
+                response_format="b64_json"
             )
             
             print(f"✅ Generated {len(response['data'])} image(s)")
@@ -242,7 +242,7 @@ async def model_exploration():
                             model=model_name,
                             prompt="A simple test image",
                             size="512x512",
-                            response_format="url"
+                            response_format="b64_json"
                         )
                         print(f"✅ {model_name} working correctly")
                     except Exception as e:
@@ -307,7 +307,7 @@ async def batch_generation_example():
                 model="dreamfast-sdxl-1.0",
                 prompt=prompt,
                 size="1024x1024",
-                response_format="url",
+                response_format="b64_json",
                 user=f"batch-user-{i}"
             )
             tasks.append(task)

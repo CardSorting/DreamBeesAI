@@ -163,7 +163,7 @@ class ImageGenerationRequest(BaseModel):
     prompt: str = Field(..., description="A text description of the desired image(s)", min_length=1, max_length=4000)
     n: int = Field(1, description="The number of images to generate", ge=1, le=10)
     size: str = Field("1024x1024", description="The size of the generated images", pattern="^(256x256|512x512|1024x1024|1024x1792|1792x1024)$")
-    response_format: str = Field("url", description="The format in which the generated images are returned", pattern="^(url|b64_json)$")
+    response_format: str = Field("b64_json", description="The format in which the generated images are returned (always base64 for OpenAI compatibility)", pattern="^(url|b64_json)$")
     quality: str = Field("standard", description="The quality of the image that will be generated", pattern="^(standard|hd)$")
     style: Optional[str] = Field(None, description="The style of the generated images", pattern="^(vivid|natural)$")
     user: Optional[str] = Field(None, description="A unique identifier representing your end-user", max_length=100)
@@ -402,7 +402,8 @@ async def save_generation_to_session(
     session_id: str,
     request: ImageGenerationRequest,
     metadata: Dict[str, Any],
-    image_data: Optional[str] = None
+    image_data: Optional[str] = None,
+    api_only: bool = False
 ):
     """Save generation record to session history."""
     try:
@@ -413,8 +414,8 @@ async def save_generation_to_session(
             filename = f"dreamfast-{timestamp}.png"
             image_path = f"/public/generated/{filename}"
         
-        # Auto-save image to gallery FIRST (before saving to database)
-        if image_data and image_path:
+        # Auto-save image to gallery FIRST (before saving to database) - skip for API-only requests
+        if image_data and image_path and not api_only:
             try:
                 # Save image to public directory
                 generated_dir = frontend_public_path / "generated"
@@ -429,6 +430,10 @@ async def save_generation_to_session(
                 logger.error(f"❌ Failed to auto-save image to gallery: {e}")
                 # If image save fails, don't save the path to database
                 image_path = None
+        elif api_only and image_data:
+            logger.info(f"🚫 Skipping gallery save for API-only request")
+            # For API-only requests, don't save image to filesystem and don't set image_path
+            image_path = None
         
         # Prepare generation data
         width, height = request.get_dimensions()
@@ -785,7 +790,8 @@ async def create_image_generation(
             "model_name": request.model,
             "lora_scale": request.lora_scale,
             "return_image": True,
-            "return_metadata": True
+            "return_metadata": True,
+            "api_only": True  # Skip gallery saving and database recording for API requests
         }
         
         # Submit task to native queue with OpenAI format
@@ -810,23 +816,11 @@ async def create_image_generation(
                 for i in range(request.n):
                     image_data = ImageData()
                     
-                    if request.response_format == "url":
-                        # Save image and return URL
-                        timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
-                        filename = f"dreamfast-{timestamp}-{i}.png"
-                        image_path = f"/public/generated/{filename}"
-                        
-                        # Save image to public directory
-                        generated_dir = frontend_public_path / "generated"
-                        generated_dir.mkdir(parents=True, exist_ok=True)
-                        
-                        image = base64_to_image(result["image_data"])
-                        file_path = generated_dir / filename
-                        image.save(file_path, "PNG")
-                        
-                        image_data.url = image_path
-                    else:  # b64_json
-                        image_data.b64_json = result["image_data"]
+                    # Always return base64 for OpenAI-compatible API
+                    image_data.b64_json = result["image_data"]
+                    
+                    # Skip gallery saving and database recording for API-only requests
+                    # Images are only returned as base64 data
                     
                     image_data_list.append(image_data.dict())
                 
@@ -1025,7 +1019,8 @@ async def create_image_generation_stream(
                 "model_name": request.model,
                 "lora_scale": request.lora_scale,
                 "return_image": True,
-                "return_metadata": True
+                "return_metadata": True,
+                "api_only": True  # Skip gallery saving and database recording for API requests
             }
             
             # Submit task to native queue with OpenAI format
@@ -1053,23 +1048,11 @@ async def create_image_generation_stream(
                     for i in range(request.n):
                         image_data = ImageData()
                         
-                        if request.response_format == "url":
-                            # Save image and return URL
-                            timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
-                            filename = f"dreamfast-{timestamp}-{i}.png"
-                            image_path = f"/public/generated/{filename}"
-                            
-                            # Save image to public directory
-                            generated_dir = frontend_public_path / "generated"
-                            generated_dir.mkdir(parents=True, exist_ok=True)
-                            
-                            image = base64_to_image(result["image_data"])
-                            file_path = generated_dir / filename
-                            image.save(file_path, "PNG")
-                            
-                            image_data.url = image_path
-                        else:  # b64_json
-                            image_data.b64_json = result["image_data"]
+                        # Always return base64 for OpenAI-compatible API
+                        image_data.b64_json = result["image_data"]
+                        
+                        # Skip gallery saving and database recording for API-only requests
+                        # Images are only returned as base64 data
                         
                         image_data_list.append(image_data.dict())
                     
