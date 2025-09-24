@@ -41,17 +41,9 @@ export interface GenerationMetadata {
     width: number
     height: number
   }
-  waifu2x_enhancement?: Waifu2xEnhancement
   parameters: ImageGenerationRequest
 }
 
-export interface Waifu2xEnhancement {
-  method: string
-  processing_time: number
-  enhancement_applied: boolean
-  processor_type?: string
-  reason?: string
-}
 
 export interface ModelInfo {
   name: string
@@ -122,20 +114,6 @@ export interface ModelLoadResponse {
   }
 }
 
-export interface Waifu2xRequest {
-  image_data: string
-  method: string
-  noise_level: number
-  scale: number
-  style: string
-  tta: boolean
-}
-
-export interface Waifu2xResponse {
-  success: boolean
-  image_data: string
-  metadata: Waifu2xEnhancement
-}
 
 export interface SystemStatus {
   success: boolean
@@ -230,11 +208,3 @@ export interface GenerationFormData {
   additional_lora_scale: string
 }
 
-export interface EnhancementFormData {
-  image_file: File | null
-  method: string
-  noise_level: number
-  scale: number
-  style: string
-  tta: boolean
-}

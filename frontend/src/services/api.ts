@@ -6,8 +6,6 @@ import {
   ModelSwitchRequest,
   ModelSwitchResponse,
   ModelLoadResponse,
-  Waifu2xRequest,
-  Waifu2xResponse,
   SystemStatus,
   HealthCheck,
   ModelInfo,
@@ -153,11 +151,6 @@ export class DreamFastAPI {
     }
   }
 
-  // Image Enhancement
-  static async enhanceImage(request: Waifu2xRequest): Promise<Waifu2xResponse> {
-    const response = await api.post<Waifu2xResponse>('/enhance', request)
-    return response.data
-  }
 
   // Utility Methods
   static async cleanup(): Promise<void> {

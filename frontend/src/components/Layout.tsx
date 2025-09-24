@@ -5,7 +5,6 @@ import {
   Palette,
   Settings,
   Zap,
-  BarChart3,
   Menu,
   X,
   Wifi,
@@ -24,8 +23,6 @@ const navigation = [
   { name: 'Home', href: '/', icon: Palette },
   { name: 'Generate', href: '/generate', icon: Zap },
   { name: 'Models', href: '/models', icon: Settings },
-  { name: 'Enhance', href: '/enhance', icon: BarChart3 },
-  { name: 'Status', href: '/status', icon: BarChart3 },
 ]
 
 export default function Layout({ children }: LayoutProps) {

@@ -4,8 +4,6 @@ import Layout from './components/Layout'
 import HomePage from './pages/HomePage'
 import GeneratePage from './pages/GeneratePage'
 import ModelsPage from './pages/ModelsPage'
-import EnhancePage from './pages/EnhancePage'
-import StatusPage from './pages/StatusPage'
 
 function App() {
   return (
@@ -20,8 +18,6 @@ function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/generate" element={<GeneratePage />} />
           <Route path="/models" element={<ModelsPage />} />
-          <Route path="/enhance" element={<EnhancePage />} />
-          <Route path="/status" element={<StatusPage />} />
         </Routes>
       </Layout>
     </motion.div>

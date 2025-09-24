@@ -477,9 +477,9 @@ export default function GeneratePage() {
                       <label className="label">Built-in LoRA Scale (add-detail-xl)</label>
                       <div className="grid grid-cols-3 gap-2">
                         {[
-                          { label: 'Subtle (0.5)', value: 0.5, description: 'Light detail enhancement' },
-                          { label: 'Balanced (1.5)', value: 1.5, description: 'Good detail enhancement' },
-                          { label: 'Strong (3.0)', value: 3.0, description: 'Maximum detail enhancement' },
+                          { label: 'Subtle (0.5)', value: 0.5, description: 'Light detail boost' },
+                          { label: 'Balanced (1.5)', value: 1.5, description: 'Good detail boost' },
+                          { label: 'Strong (3.0)', value: 3.0, description: 'Maximum detail boost' },
                         ].map((preset) => (
                           <button
                             key={preset.label}

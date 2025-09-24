@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react'
-import { motion } from 'framer-motion'
-import { RefreshCw, Download, Info, Loader2, CheckCircle, XCircle } from 'lucide-react'
+import { RefreshCw, Download, Loader2, CheckCircle, XCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
-import { ModelInfo, ModelsResponse } from '../types/api'
+import { ModelInfo } from '../types/api'
 import ModelSelector from '../components/ModelSelector'
 
 export default function ModelsPage() {

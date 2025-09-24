@@ -237,10 +237,6 @@ export default function StatusPage() {
                 <span className="font-medium">{systemStatus?.stats.inference_time.toFixed(2)}s</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Avg Waifu2x Time:</span>
-                <span className="font-medium">{systemStatus?.stats.waifu2x_time.toFixed(2)}s</span>
-              </div>
-              <div className="flex justify-between text-sm">
                 <span className="text-gray-600">Total Time:</span>
                 <span className="font-medium">{systemStatus?.stats.total_time.toFixed(2)}s</span>
               </div>
@@ -304,26 +300,10 @@ export default function StatusPage() {
 
         <div className="card">
           <div className="card-header">
-            <h2 className="text-lg font-semibold text-gray-900">Waifu2x Status</h2>
+            <h2 className="text-lg font-semibold text-gray-900">LoRA Status</h2>
           </div>
           <div className="card-body">
             <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-gray-600">Waifu2x Enabled:</span>
-                <span className={`badge ${systemStatus?.waifu2x_enabled ? 'badge-success' : 'badge-error'}`}>
-                  {systemStatus?.waifu2x_enabled ? 'Yes' : 'No'}
-                </span>
-              </div>
-              
-              {systemStatus?.waifu2x_enabled && (
-                <div>
-                  <span className="text-sm text-gray-600">Processor Type:</span>
-                  <p className="text-sm font-medium text-gray-900 mt-1">
-                    {systemStatus.waifu2x_processor_type || 'Unknown'}
-                  </p>
-                </div>
-              )}
-              
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-600">LoRA Loaded:</span>
                 <span className={`badge ${systemStatus?.lora_loaded ? 'badge-success' : 'badge-secondary'}`}>

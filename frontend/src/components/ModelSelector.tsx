@@ -306,7 +306,7 @@ export default function ModelSelector({ models, selectedModel, onModelSelect, on
                               <div className="mt-3 p-2 bg-purple-50 rounded-lg">
                                 <p className="text-xs text-purple-800 font-medium mb-1">SDXL Model</p>
                                 <p className="text-xs text-purple-700">
-                                  Supports LoRA adapters for enhanced detail
+                                  Supports LoRA adapters for improved detail
                                 </p>
                               </div>
                             )}
@@ -416,7 +416,7 @@ export default function ModelSelector({ models, selectedModel, onModelSelect, on
                   <div className="mt-3 p-2 bg-purple-50 rounded-lg">
                     <p className="text-xs text-purple-800 font-medium mb-1">SDXL Model</p>
                     <p className="text-xs text-purple-700">
-                      Supports LoRA adapters for enhanced detail
+                      Supports LoRA adapters for improved detail
                     </p>
                   </div>
                 )}

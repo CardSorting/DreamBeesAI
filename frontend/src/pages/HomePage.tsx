@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { Palette, Zap, Settings, BarChart3, ArrowRight, Sparkles } from 'lucide-react'
+import { Palette, Zap, Settings, ArrowRight, Sparkles } from 'lucide-react'
 
 const features = [
   {
@@ -18,13 +18,6 @@ const features = [
     color: 'from-green-500 to-blue-600',
   },
   {
-    name: 'Image Enhancement',
-    description: 'Upscale and enhance images with advanced AI-powered waifu2x',
-    icon: BarChart3,
-    href: '/enhance',
-    color: 'from-purple-500 to-pink-600',
-  },
-  {
     name: 'Real-time Streaming',
     description: 'Watch your images being generated in real-time with progress updates',
     icon: Zap,
@@ -36,7 +29,6 @@ const features = [
 const stats = [
   { name: 'Models Available', value: '5+' },
   { name: 'Architectures', value: 'SD1.5, SDXL, V-pred' },
-  { name: 'Enhancement Methods', value: '4' },
   { name: 'Generation Speed', value: '< 30s' },
 ]
 
@@ -56,7 +48,7 @@ export default function HomePage() {
           </h1>
           <p className="mt-6 text-lg leading-8 text-gray-600 max-w-3xl mx-auto">
             Generate stunning AI artwork with our high-performance Stable Diffusion pipeline. 
-            Create, enhance, and explore the possibilities of AI-generated imagery.
+            Create and explore the possibilities of AI-generated imagery.
           </p>
         </motion.div>
 
@@ -165,7 +157,7 @@ export default function HomePage() {
               </div>
               <h3 className="font-medium text-gray-900 mb-2">Generate & Enhance</h3>
               <p className="text-sm text-gray-600">
-                Watch your image come to life and enhance it with AI upscaling
+                Watch your image come to life with real-time generation
               </p>
             </div>
           </div>
