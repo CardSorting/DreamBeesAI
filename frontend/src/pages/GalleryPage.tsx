@@ -29,7 +29,7 @@ export default function GalleryPage() {
 
 
   // Load saved images
-  const loadImages = async () => {
+  const loadImages = async (showSuccessToast: boolean = false) => {
     // Prevent multiple simultaneous calls
     if (loading) return
     
@@ -51,8 +51,8 @@ export default function GalleryPage() {
         setImages(imageList)
         console.log('✅ Loaded images:', imageList)
         
-        // Only show success toast if we loaded images
-        if (imageList.length > 0) {
+        // Only show success toast if explicitly requested and we loaded images
+        if (showSuccessToast && imageList.length > 0) {
           toast.success(`Loaded ${imageList.length} images from gallery`)
         }
       } else {
@@ -126,7 +126,7 @@ export default function GalleryPage() {
 
   // Load images on component mount
   useEffect(() => {
-    loadImages()
+    loadImages(false) // Don't show success toast on initial load
   }, [])
 
   return (
@@ -139,7 +139,7 @@ export default function GalleryPage() {
             <p className="text-gray-600">View and manage your generated images</p>
           </div>
           <button
-            onClick={loadImages}
+            onClick={() => loadImages(true)}
             disabled={loading}
             className="btn-outline flex items-center gap-2"
           >
@@ -187,7 +187,7 @@ export default function GalleryPage() {
               
               <div className="space-y-3">
                 <button
-                  onClick={loadImages}
+                  onClick={() => loadImages(false)}
                   className="btn-outline w-full sm:w-auto"
                 >
                   <RefreshCw className="h-4 w-4 mr-2" />
