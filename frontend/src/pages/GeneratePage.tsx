@@ -36,7 +36,6 @@ export default function GeneratePage() {
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
   const [progressInterval, setProgressInterval] = useState<number | null>(null)
   const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null)
-  const [generationStartTime, setGenerationStartTime] = useState<number | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string>('')
   const [totalSteps, setTotalSteps] = useState<number>(0)
   const [completedSteps, setCompletedSteps] = useState<number>(0)
@@ -47,11 +46,23 @@ export default function GeneratePage() {
   const [taskStatus, setTaskStatus] = useState<string>('')
   const [queuePosition, setQueuePosition] = useState<number | null>(null)
   const [estimatedWaitTime, setEstimatedWaitTime] = useState<number | null>(null)
-  const [submittedTasks, setSubmittedTasks] = useState<Array<{taskId: string, prompt: string, status: string, submittedAt: Date}>>([])
+  const [submittedTasks, setSubmittedTasks] = useState<Array<{taskId: string, prompt: string, status: string, submittedAt: Date, elapsedTime?: number}>>([])
+  const [taskTimers, setTaskTimers] = useState<Map<string, number>>(new Map())
 
 
   // Helper function to format time remaining
   const formatTimeRemaining = (seconds: number): string => {
+    if (seconds < 60) {
+      return `${Math.round(seconds)}s`
+    } else {
+      const minutes = Math.floor(seconds / 60)
+      const remainingSeconds = Math.round(seconds % 60)
+      return `${minutes}m ${remainingSeconds}s`
+    }
+  }
+
+  // Helper function to format elapsed time
+  const formatElapsedTime = (seconds: number): string => {
     if (seconds < 60) {
       return `${Math.round(seconds)}s`
     } else {
@@ -97,12 +108,17 @@ export default function GeneratePage() {
         setEstimatedWaitTime(taskResponse.estimated_wait_time || 0)
         
         // Add to submitted tasks list
+        const taskStartTime = Date.now()
         setSubmittedTasks(prev => [...prev, {
           taskId: taskResponse.task_id,
           prompt: formData.prompt,
           status: 'pending',
-          submittedAt: new Date()
+          submittedAt: new Date(),
+          elapsedTime: 0
         }])
+        
+        // Start timer for this task
+        setTaskTimers(prev => new Map(prev.set(taskResponse.task_id, taskStartTime)))
         
         toast.success(`Task submitted! Queue position: ${taskResponse.queue_position}`)
         
@@ -143,6 +159,13 @@ export default function GeneratePage() {
           setResult(status.result)
           toast.success('Generation completed!')
           
+          // Stop timer for this task
+          setTaskTimers(prev => {
+            const newTimers = new Map(prev)
+            newTimers.delete(taskId)
+            return newTimers
+          })
+          
           // Auto-save to gallery if image data is present
           if (status.result.image_data) {
             const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
@@ -160,6 +183,14 @@ export default function GeneratePage() {
           // Task failed
           setError(status.error || 'Generation failed')
           toast.error('Generation failed')
+          
+          // Stop timer for this task
+          setTaskTimers(prev => {
+            const newTimers = new Map(prev)
+            newTimers.delete(taskId)
+            return newTimers
+          })
+          
           return // Stop polling
         } else if (status.status === 'started') {
           // Task is now processing
@@ -414,7 +445,6 @@ export default function GeneratePage() {
     setCurrentStep('')
     setCurrentPhase('')
     setSavedImageUrl(null)
-    setGenerationStartTime(null)
     setTotalSteps(0)
     setCompletedSteps(0)
     setElapsedTime(0)
@@ -426,16 +456,24 @@ export default function GeneratePage() {
     }
   }
 
-  // Update elapsed time every second when generating
+  // Update elapsed time for all active tasks every second
   useEffect(() => {
     let timer: number | null = null
     
-    if (isGenerating && generationStartTime) {
+    if (taskTimers.size > 0) {
       timer = setInterval(() => {
-        setElapsedTime((Date.now() - generationStartTime) / 1000)
+        const now = Date.now()
+        setSubmittedTasks(prev => prev.map(task => {
+          const startTime = taskTimers.get(task.taskId)
+          if (startTime && (task.status === 'pending' || task.status === 'started')) {
+            return {
+              ...task,
+              elapsedTime: (now - startTime) / 1000
+            }
+          }
+          return task
+        }))
       }, 1000)
-    } else {
-      setElapsedTime(0)
     }
     
     return () => {
@@ -443,7 +481,7 @@ export default function GeneratePage() {
         clearInterval(timer)
       }
     }
-  }, [isGenerating, generationStartTime])
+  }, [taskTimers])
 
   // Cleanup interval on unmount
   useEffect(() => {
@@ -753,6 +791,11 @@ export default function GeneratePage() {
                           {estimatedWaitTime !== null && (
                             <p className="text-sm text-blue-700">Est. Wait Time: {formatTimeRemaining(estimatedWaitTime)}</p>
                           )}
+                          {currentTaskId && taskTimers.has(currentTaskId) && (taskStatus === 'pending' || taskStatus === 'started') && (
+                            <p className="text-sm text-blue-700 font-medium">
+                              ⏱️ Elapsed: {formatElapsedTime((Date.now() - taskTimers.get(currentTaskId)!) / 1000)}
+                            </p>
+                          )}
                         </div>
                         <div className="text-right">
                           {taskStatus === 'pending' && <Timer className="h-6 w-6 text-yellow-600" />}
@@ -772,7 +815,14 @@ export default function GeneratePage() {
                           <div key={task.taskId} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                             <div className="flex-1">
                               <p className="text-sm font-medium text-gray-900 truncate">{task.prompt}</p>
-                              <p className="text-xs text-gray-600">{task.submittedAt.toLocaleTimeString()}</p>
+                              <div className="flex items-center space-x-2">
+                                <p className="text-xs text-gray-600">{task.submittedAt.toLocaleTimeString()}</p>
+                                {(task.status === 'pending' || task.status === 'started') && task.elapsedTime && (
+                                  <p className="text-xs text-blue-600 font-medium">
+                                    ⏱️ {formatElapsedTime(task.elapsedTime)}
+                                  </p>
+                                )}
+                              </div>
                             </div>
                             <div className="flex items-center">
                               <span className={`badge ${
