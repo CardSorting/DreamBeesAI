@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
-import { RefreshCw, Download, Loader2, CheckCircle, XCircle, Upload, Trash2 } from 'lucide-react'
+import { useState, useEffect, useRef, useMemo } from 'react'
+import { RefreshCw, Download, Loader2, CheckCircle, XCircle, Upload, Trash2, Search, Filter, SortAsc, SortDesc } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { ModelInfo } from '../types/api'
@@ -20,6 +20,14 @@ export default function ModelsPage() {
   const [modelType, setModelType] = useState<string>('SDXL')
   const [showUploadDialog, setShowUploadDialog] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  // Filtering and sorting state
+  const [searchQuery, setSearchQuery] = useState('')
+  const [selectedArchitectures, setSelectedArchitectures] = useState<string[]>([])
+  const [sizeRange, setSizeRange] = useState<{ min: number; max: number }>({ min: 0, max: 20 })
+  const [sortBy, setSortBy] = useState<'name' | 'size' | 'architecture'>('name')
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
+  const [showFilters, setShowFilters] = useState(false)
 
   // Load models on component mount
   useEffect(() => {
@@ -193,6 +201,80 @@ export default function ModelsPage() {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
   }
 
+  // Get available architectures
+  const availableArchitectures = useMemo(() => {
+    const archs = [...new Set(models.map(model => model.architecture))]
+    return archs.sort()
+  }, [models])
+
+  // Filtered and sorted models
+  const filteredModels = useMemo(() => {
+    let filtered = models
+
+    // Search filter
+    if (searchQuery) {
+      filtered = filtered.filter(model =>
+        model.name.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    }
+
+    // Architecture filter
+    if (selectedArchitectures.length > 0) {
+      filtered = filtered.filter(model =>
+        selectedArchitectures.includes(model.architecture)
+      )
+    }
+
+    // Size filter
+    filtered = filtered.filter(model =>
+      model.size_gb >= sizeRange.min && model.size_gb <= sizeRange.max
+    )
+
+    // Sort
+    filtered.sort((a, b) => {
+      let comparison = 0
+      
+      switch (sortBy) {
+        case 'name':
+          comparison = a.name.localeCompare(b.name)
+          break
+        case 'size':
+          comparison = a.size_gb - b.size_gb
+          break
+        case 'architecture':
+          comparison = a.architecture.localeCompare(b.architecture)
+          break
+      }
+      
+      return sortOrder === 'asc' ? comparison : -comparison
+    })
+
+    return filtered
+  }, [models, searchQuery, selectedArchitectures, sizeRange, sortBy, sortOrder])
+
+  // Get max size for range slider
+  const maxModelSize = useMemo(() => {
+    return Math.max(...models.map(model => model.size_gb), 0)
+  }, [models])
+
+  // Reset filters
+  const resetFilters = () => {
+    setSearchQuery('')
+    setSelectedArchitectures([])
+    setSizeRange({ min: 0, max: maxModelSize })
+    setSortBy('name')
+    setSortOrder('asc')
+  }
+
+  // Toggle architecture filter
+  const toggleArchitecture = (architecture: string) => {
+    setSelectedArchitectures(prev =>
+      prev.includes(architecture)
+        ? prev.filter(arch => arch !== architecture)
+        : [...prev, architecture]
+    )
+  }
+
   const getArchitectureStats = () => {
     const stats = models.reduce((acc, model) => {
       acc[model.architecture] = (acc[model.architecture] || 0) + 1
@@ -201,9 +283,6 @@ export default function ModelsPage() {
     return stats
   }
 
-  const getTotalSize = () => {
-    return models.reduce((total, model) => total + model.size_gb, 0)
-  }
 
   if (isLoading) {
     return (
@@ -264,23 +343,157 @@ export default function ModelsPage() {
         className="hidden"
       />
 
+      {/* Search and Filter Bar */}
+      <div className="card">
+        <div className="card-body">
+          <div className="flex flex-col lg:flex-row gap-4">
+            {/* Search */}
+            <div className="flex-1">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="Search models by name..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                />
+              </div>
+            </div>
+
+            {/* Filter Toggle */}
+            <button
+              onClick={() => setShowFilters(!showFilters)}
+              className={`px-4 py-2 rounded-lg border transition-colors flex items-center space-x-2 ${
+                showFilters || selectedArchitectures.length > 0 || sizeRange.min > 0 || sizeRange.max < maxModelSize
+                  ? 'bg-primary-50 border-primary-300 text-primary-700'
+                  : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              <Filter className="h-4 w-4" />
+              <span>Filters</span>
+              {(selectedArchitectures.length > 0 || sizeRange.min > 0 || sizeRange.max < maxModelSize) && (
+                <span className="bg-primary-600 text-white text-xs rounded-full px-2 py-0.5">
+                  {selectedArchitectures.length + (sizeRange.min > 0 || sizeRange.max < maxModelSize ? 1 : 0)}
+                </span>
+              )}
+            </button>
+
+            {/* Sort */}
+            <div className="flex items-center space-x-2">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'name' | 'size' | 'architecture')}
+                className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+              >
+                <option value="name">Sort by Name</option>
+                <option value="size">Sort by Size</option>
+                <option value="architecture">Sort by Architecture</option>
+              </select>
+              <button
+                onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
+                className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+                title={`Sort ${sortOrder === 'asc' ? 'Descending' : 'Ascending'}`}
+              >
+                {sortOrder === 'asc' ? <SortAsc className="h-4 w-4" /> : <SortDesc className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Advanced Filters */}
+          {showFilters && (
+            <div className="mt-4 pt-4 border-t border-gray-200">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Architecture Filter */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Architecture
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {availableArchitectures.map((arch) => (
+                      <button
+                        key={arch}
+                        onClick={() => toggleArchitecture(arch)}
+                        className={`px-3 py-1 rounded-full text-sm transition-colors ${
+                          selectedArchitectures.includes(arch)
+                            ? 'bg-primary-600 text-white'
+                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        }`}
+                      >
+                        {arch.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Size Filter */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Size Range: {sizeRange.min.toFixed(1)} - {sizeRange.max.toFixed(1)} GB
+                  </label>
+                  <div className="space-y-2">
+                    <input
+                      type="range"
+                      min="0"
+                      max={maxModelSize}
+                      step="0.1"
+                      value={sizeRange.min}
+                      onChange={(e) => setSizeRange(prev => ({ ...prev, min: parseFloat(e.target.value) }))}
+                      className="w-full"
+                    />
+                    <input
+                      type="range"
+                      min="0"
+                      max={maxModelSize}
+                      step="0.1"
+                      value={sizeRange.max}
+                      onChange={(e) => setSizeRange(prev => ({ ...prev, max: parseFloat(e.target.value) }))}
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Reset Filters */}
+              <div className="mt-4 flex justify-end">
+                <button
+                  onClick={resetFilters}
+                  className="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition-colors"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         <div className="card">
           <div className="card-body text-center">
-            <div className="text-2xl font-bold text-primary-600">{models.length}</div>
-            <div className="text-sm text-gray-600">Total Models</div>
+            <div className="text-2xl font-bold text-primary-600">
+              {filteredModels.length}
+              {filteredModels.length !== models.length && (
+                <span className="text-sm text-gray-500">/{models.length}</span>
+              )}
+            </div>
+            <div className="text-sm text-gray-600">Models</div>
           </div>
         </div>
         <div className="card">
           <div className="card-body text-center">
-            <div className="text-2xl font-bold text-primary-600">{getTotalSize().toFixed(1)} GB</div>
+            <div className="text-2xl font-bold text-primary-600">
+              {filteredModels.reduce((total, model) => total + model.size_gb, 0).toFixed(1)} GB
+            </div>
             <div className="text-sm text-gray-600">Total Size</div>
           </div>
         </div>
         <div className="card">
           <div className="card-body text-center">
-            <div className="text-2xl font-bold text-primary-600">{Object.keys(getArchitectureStats()).length}</div>
+            <div className="text-2xl font-bold text-primary-600">
+              {[...new Set(filteredModels.map(model => model.architecture))].length}
+            </div>
             <div className="text-sm text-gray-600">Architectures</div>
           </div>
         </div>
@@ -321,11 +534,32 @@ export default function ModelsPage() {
           <h2 className="text-lg font-semibold text-gray-900">Select Model</h2>
         </div>
         <div className="card-body">
-          <ModelSelector
-            models={models}
-            selectedModel={selectedModel}
-            onModelSelect={handleModelSelect}
-          />
+          {filteredModels.length === 0 ? (
+            <div className="text-center py-12">
+              <Search className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-medium text-gray-900 mb-2">No Models Found</h3>
+              <p className="text-gray-600 mb-4">
+                {searchQuery || selectedArchitectures.length > 0 || sizeRange.min > 0 || sizeRange.max < maxModelSize
+                  ? 'No models match your current filters. Try adjusting your search criteria.'
+                  : 'No models are available. Please check your model directory and restart the server.'
+                }
+              </p>
+              {(searchQuery || selectedArchitectures.length > 0 || sizeRange.min > 0 || sizeRange.max < maxModelSize) && (
+                <button
+                  onClick={resetFilters}
+                  className="btn-outline"
+                >
+                  Clear Filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <ModelSelector
+              models={filteredModels}
+              selectedModel={selectedModel}
+              onModelSelect={handleModelSelect}
+            />
+          )}
         </div>
       </div>
 
