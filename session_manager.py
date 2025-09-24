@@ -31,34 +31,58 @@ class SessionManager:
     def __init__(self, session_timeout_hours: int = 24):
         self.session_timeout_hours = session_timeout_hours
     
-    async def create_new_session(self, user_data: Optional[Dict[str, Any]] = None) -> str:
+    async def create_new_session(self, user_data: Optional[Dict[str, Any]] = None, 
+                                session_name: Optional[str] = None,
+                                session_description: Optional[str] = None) -> str:
         """Create a new session and return the session ID."""
         session_id = str(uuid.uuid4())
         
         try:
-            await create_session(
+            # Generate a more user-friendly session name if not provided
+            if not session_name:
+                timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M")
+                session_name = f"Session {timestamp}"
+            
+            session_data = await create_session(
                 session_id=session_id,
                 user_data=user_data,
-                expires_hours=self.session_timeout_hours
+                expires_hours=self.session_timeout_hours,
+                session_name=session_name,
+                session_description=session_description
             )
             
-            logger.info(f"✅ Created new session: {session_id}")
+            logger.info(f"✅ Created new session: {session_id} (UUID: {session_data.session_uuid})")
             return session_id
             
         except Exception as e:
             logger.error(f"❌ Failed to create session: {e}")
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Failed to create session"
-            )
+            # Try with a different session_id if there's a collision
+            try:
+                fallback_id = f"{session_id}-retry"
+                session_data = await create_session(
+                    session_id=fallback_id,
+                    user_data=user_data,
+                    expires_hours=self.session_timeout_hours,
+                    session_name=session_name or f"Session {datetime.utcnow().strftime('%Y-%m-%d %H:%M')}",
+                    session_description=session_description
+                )
+                logger.info(f"✅ Created fallback session: {fallback_id} (UUID: {session_data.session_uuid})")
+                return fallback_id
+            except Exception as fallback_error:
+                logger.error(f"❌ Failed to create fallback session: {fallback_error}")
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to create session after retry"
+                )
     
     async def validate_session(self, session_id: str) -> Optional[SessionData]:
-        """Validate and return session data if valid."""
-        if not session_id:
+        """Validate and return session data if valid with enhanced error recovery."""
+        if not session_id or not session_id.strip():
+            logger.warning("⚠️  Empty or invalid session ID provided")
             return None
         
         try:
-            session = await get_session(session_id)
+            session = await get_session(session_id.strip())
             
             if not session:
                 logger.warning(f"⚠️  Session not found: {session_id}")
@@ -68,19 +92,35 @@ class SessionManager:
                 logger.warning(f"⚠️  Session inactive: {session_id}")
                 return None
             
-            if session.expires_at < datetime.utcnow():
-                logger.warning(f"⚠️  Session expired: {session_id}")
+            # Check if session has expired
+            now = datetime.utcnow()
+            if session.expires_at < now:
+                logger.warning(f"⚠️  Session expired: {session_id} (expired at: {session.expires_at})")
                 # Mark session as inactive
-                await delete_session(session_id)
+                try:
+                    await delete_session(session_id)
+                except Exception as cleanup_error:
+                    logger.error(f"❌ Failed to cleanup expired session {session_id}: {cleanup_error}")
                 return None
             
-            # Update last access time
-            await update_session(session_id, session.user_data, extend_expiry=True)
+            # Update last access time and extend expiry
+            try:
+                await update_session(session_id, session.user_data, extend_expiry=True)
+            except Exception as update_error:
+                logger.warning(f"⚠️  Failed to update session access time for {session_id}: {update_error}")
+                # Continue with validation even if update fails
             
+            logger.debug(f"✅ Session validated: {session_id} (UUID: {session.session_uuid})")
             return session
             
         except Exception as e:
             logger.error(f"❌ Failed to validate session {session_id}: {e}")
+            # Try to clean up potentially corrupted session data
+            try:
+                await delete_session(session_id)
+                logger.info(f"🧹 Cleaned up potentially corrupted session: {session_id}")
+            except Exception as cleanup_error:
+                logger.error(f"❌ Failed to cleanup corrupted session {session_id}: {cleanup_error}")
             return None
     
     async def update_session_data(self, session_id: str, user_data: Dict[str, Any]) -> bool:
@@ -200,7 +240,7 @@ class SessionManager:
             return {}
     
     async def cleanup_expired_sessions(self) -> int:
-        """Clean up expired sessions."""
+        """Clean up expired sessions with enhanced error handling."""
         try:
             count = await cleanup_expired_sessions()
             logger.info(f"🧹 Cleaned up {count} expired sessions")
@@ -209,6 +249,30 @@ class SessionManager:
         except Exception as e:
             logger.error(f"❌ Failed to cleanup expired sessions: {e}")
             return 0
+    
+    async def cleanup_orphaned_data(self) -> Dict[str, int]:
+        """Clean up orphaned data (preferences and history without valid sessions)."""
+        try:
+            from database import cleanup_orphaned_data
+            result = await cleanup_orphaned_data()
+            logger.info(f"🧹 Cleaned up orphaned data: {result}")
+            return result
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to cleanup orphaned data: {e}")
+            return {"preferences": 0, "history": 0, "tasks": 0}
+    
+    async def get_session_stats(self) -> Dict[str, Any]:
+        """Get comprehensive session statistics."""
+        try:
+            from database import get_session_stats
+            stats = await get_session_stats()
+            logger.debug(f"📊 Session stats: {stats}")
+            return stats
+            
+        except Exception as e:
+            logger.error(f"❌ Failed to get session stats: {e}")
+            return {"active_sessions": 0, "expired_sessions": 0, "total_sessions": 0}
 
 # Global session manager instance
 session_manager = SessionManager()

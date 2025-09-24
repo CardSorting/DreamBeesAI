@@ -20,6 +20,9 @@ export interface SessionRequest {
 export interface SessionResponse {
   success: boolean
   session_id: string
+  session_uuid?: string
+  session_name?: string
+  session_description?: string
   user_data?: Record<string, any>
   message?: string
   error?: string

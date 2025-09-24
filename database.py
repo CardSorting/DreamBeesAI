@@ -42,6 +42,9 @@ class UserSessions(Base):
     
     id = Column(Integer, primary_key=True, autoincrement=True)
     session_id = Column(String, unique=True, nullable=False)
+    session_uuid = Column(String, unique=True, nullable=False)  # Additional UUID field for easier management
+    session_name = Column(String)  # User-friendly session name
+    session_description = Column(Text)  # Optional session description
     user_data = Column(Text)  # JSON string
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
@@ -103,6 +106,9 @@ from typing import Optional, Dict, Any
 class SessionData(BaseModel):
     """Session data model."""
     session_id: str
+    session_uuid: str
+    session_name: Optional[str] = None
+    session_description: Optional[str] = None
     user_data: Optional[Dict[str, Any]] = None
     created_at: datetime
     updated_at: datetime
@@ -202,6 +208,9 @@ class DatabaseManager:
                     CREATE TABLE IF NOT EXISTS user_sessions (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         session_id TEXT NOT NULL UNIQUE,
+                        session_uuid TEXT NOT NULL UNIQUE,
+                        session_name TEXT,
+                        session_description TEXT,
                         user_data TEXT,
                         created_at TEXT NOT NULL,
                         updated_at TEXT NOT NULL,
@@ -263,7 +272,9 @@ class DatabaseManager:
                 
                 # Create indexes for better performance
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_session_id ON user_sessions(session_id)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_session_uuid ON user_sessions(session_uuid)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON user_sessions(expires_at)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_is_active ON user_sessions(is_active)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_session_id ON generation_history(session_id)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_created_at ON generation_history(created_at)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_preferences_session_id ON user_preferences(session_id)")
@@ -275,11 +286,58 @@ class DatabaseManager:
                 
                 await db.commit()
                 
+            # Run database migrations for existing databases
+            await self.migrate_database()
+                
             logger.info("✅ Database tables created successfully")
             
         except Exception as e:
             logger.error(f"❌ Failed to create database tables: {e}")
             raise
+    
+    async def migrate_database(self):
+        """Migrate existing database schema to support new features."""
+        try:
+            async with aiosqlite.connect(DATABASE_PATH) as db:
+                # Check if new columns exist and add them if missing
+                
+                # Check for session_uuid column
+                async with db.execute("PRAGMA table_info(user_sessions)") as cursor:
+                    columns = await cursor.fetchall()
+                    column_names = [col[1] for col in columns]
+                
+                # Add session_uuid column if missing
+                if 'session_uuid' not in column_names:
+                    logger.info("🔄 Adding session_uuid column to user_sessions table")
+                    await db.execute("ALTER TABLE user_sessions ADD COLUMN session_uuid TEXT")
+                    
+                    # Populate existing sessions with UUIDs
+                    async with db.execute("SELECT id, session_id FROM user_sessions WHERE session_uuid IS NULL") as cursor:
+                        existing_sessions = await cursor.fetchall()
+                        
+                    for session_id, session_data in existing_sessions:
+                        import uuid
+                        new_uuid = str(uuid.uuid4())
+                        await db.execute("""
+                            UPDATE user_sessions SET session_uuid = ? WHERE id = ?
+                        """, (new_uuid, session_id))
+                
+                # Add session_name column if missing
+                if 'session_name' not in column_names:
+                    logger.info("🔄 Adding session_name column to user_sessions table")
+                    await db.execute("ALTER TABLE user_sessions ADD COLUMN session_name TEXT")
+                
+                # Add session_description column if missing
+                if 'session_description' not in column_names:
+                    logger.info("🔄 Adding session_description column to user_sessions table")
+                    await db.execute("ALTER TABLE user_sessions ADD COLUMN session_description TEXT")
+                
+                await db.commit()
+                logger.info("✅ Database migration completed")
+                
+        except Exception as e:
+            logger.error(f"❌ Database migration failed: {e}")
+            # Don't raise the exception to avoid breaking existing installations
     
     async def close(self):
         """Close database connections."""
@@ -292,42 +350,69 @@ db_manager = DatabaseManager()
 
 # Session Management Functions
 async def create_session(session_id: str, user_data: Optional[Dict[str, Any]] = None, 
-                        expires_hours: int = 24) -> SessionData:
-    """Create a new user session."""
+                        expires_hours: int = 24, session_name: Optional[str] = None,
+                        session_description: Optional[str] = None) -> SessionData:
+    """Create a new user session with enhanced metadata."""
+    import uuid
+    
     now = datetime.utcnow()
     expires_at = now + timedelta(hours=expires_hours)
+    session_uuid = str(uuid.uuid4())
     
-    async with aiosqlite.connect(DATABASE_PATH) as db:
-        await db.execute("""
-            INSERT INTO user_sessions (session_id, user_data, created_at, updated_at, expires_at, is_active)
-            VALUES (?, ?, ?, ?, ?, ?)
-        """, (
-            session_id,
-            json.dumps(user_data) if user_data else None,
-            now.isoformat(),
-            now.isoformat(),
-            expires_at.isoformat(),
-            1
-        ))
-        await db.commit()
-    
-    return SessionData(
-        session_id=session_id,
-        user_data=user_data,
-        created_at=now,
-        updated_at=now,
-        expires_at=expires_at,
-        is_active=True
-    )
+    try:
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            # Check if session_id already exists
+            async with db.execute("""
+                SELECT session_id FROM user_sessions WHERE session_id = ? OR session_uuid = ?
+            """, (session_id, session_uuid)) as cursor:
+                existing = await cursor.fetchone()
+                
+            if existing:
+                # Generate new session_id if collision
+                session_id = f"{session_id}-{int(now.timestamp())}"
+                
+            await db.execute("""
+                INSERT INTO user_sessions (session_id, session_uuid, session_name, session_description, 
+                                         user_data, created_at, updated_at, expires_at, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                session_id,
+                session_uuid,
+                session_name,
+                session_description,
+                json.dumps(user_data) if user_data else None,
+                now.isoformat(),
+                now.isoformat(),
+                expires_at.isoformat(),
+                1
+            ))
+            await db.commit()
+        
+        return SessionData(
+            session_id=session_id,
+            session_uuid=session_uuid,
+            session_name=session_name,
+            session_description=session_description,
+            user_data=user_data,
+            created_at=now,
+            updated_at=now,
+            expires_at=expires_at,
+            is_active=True
+        )
+        
+    except Exception as e:
+        logger.error(f"❌ Failed to create session: {e}")
+        raise
 
 async def get_session(session_id: str) -> Optional[SessionData]:
-    """Get session data by session ID."""
+    """Get session data by session ID or session UUID."""
     async with aiosqlite.connect(DATABASE_PATH) as db:
         async with db.execute("""
-            SELECT session_id, user_data, created_at, updated_at, expires_at, is_active
+            SELECT session_id, session_uuid, session_name, session_description, user_data, 
+                   created_at, updated_at, expires_at, is_active
             FROM user_sessions
-            WHERE session_id = ? AND is_active = 1
-        """, (session_id,)) as cursor:
+            WHERE (session_id = ? OR session_uuid = ?) AND is_active = 1
+        """, (session_id, session_id)) as cursor:
             row = await cursor.fetchone()
             
             if not row:
@@ -335,11 +420,14 @@ async def get_session(session_id: str) -> Optional[SessionData]:
             
             return SessionData(
                 session_id=row[0],
-                user_data=json.loads(row[1]) if row[1] else None,
-                created_at=datetime.fromisoformat(row[2]),
-                updated_at=datetime.fromisoformat(row[3]),
-                expires_at=datetime.fromisoformat(row[4]),
-                is_active=bool(row[5])
+                session_uuid=row[1],
+                session_name=row[2],
+                session_description=row[3],
+                user_data=json.loads(row[4]) if row[4] else None,
+                created_at=datetime.fromisoformat(row[5]),
+                updated_at=datetime.fromisoformat(row[6]),
+                expires_at=datetime.fromisoformat(row[7]),
+                is_active=bool(row[8])
             )
 
 async def update_session(session_id: str, user_data: Optional[Dict[str, Any]] = None,
@@ -408,6 +496,94 @@ async def cleanup_expired_sessions() -> int:
     
     logger.info(f"🧹 Cleaned up {count} expired sessions")
     return count
+
+async def cleanup_orphaned_data() -> Dict[str, int]:
+    """Clean up orphaned data (preferences and history without valid sessions)."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        result = {"preferences": 0, "history": 0, "tasks": 0}
+        
+        # Clean up orphaned preferences
+        await db.execute("""
+            DELETE FROM user_preferences 
+            WHERE session_id NOT IN (
+                SELECT session_id FROM user_sessions WHERE is_active = 1
+            )
+        """)
+        
+        async with db.execute("SELECT changes()") as cursor:
+            result["preferences"] = (await cursor.fetchone())[0]
+        
+        # Clean up orphaned generation history
+        await db.execute("""
+            DELETE FROM generation_history 
+            WHERE session_id NOT IN (
+                SELECT session_id FROM user_sessions WHERE is_active = 1
+            )
+        """)
+        
+        async with db.execute("SELECT changes()") as cursor:
+            result["history"] = (await cursor.fetchone())[0]
+        
+        # Clean up orphaned task queue records
+        await db.execute("""
+            DELETE FROM task_queue 
+            WHERE session_id NOT IN (
+                SELECT session_id FROM user_sessions WHERE is_active = 1
+            )
+        """)
+        
+        async with db.execute("SELECT changes()") as cursor:
+            result["tasks"] = (await cursor.fetchone())[0]
+        
+        await db.commit()
+    
+    logger.info(f"🧹 Cleaned up orphaned data: {result}")
+    return result
+
+async def get_session_stats() -> Dict[str, Any]:
+    """Get comprehensive session statistics."""
+    async with aiosqlite.connect(DATABASE_PATH) as db:
+        stats = {}
+        
+        # Active sessions count
+        async with db.execute("""
+            SELECT COUNT(*) FROM user_sessions WHERE is_active = 1
+        """) as cursor:
+            stats["active_sessions"] = (await cursor.fetchone())[0]
+        
+        # Expired sessions count
+        async with db.execute("""
+            SELECT COUNT(*) FROM user_sessions 
+            WHERE is_active = 1 AND expires_at < ?
+        """, (datetime.utcnow().isoformat(),)) as cursor:
+            stats["expired_sessions"] = (await cursor.fetchone())[0]
+        
+        # Total sessions count
+        async with db.execute("""
+            SELECT COUNT(*) FROM user_sessions
+        """) as cursor:
+            stats["total_sessions"] = (await cursor.fetchone())[0]
+        
+        # Recent sessions (last 24 hours)
+        async with db.execute("""
+            SELECT COUNT(*) FROM user_sessions 
+            WHERE created_at > ? AND is_active = 1
+        """, ((datetime.utcnow() - timedelta(hours=24)).isoformat(),)) as cursor:
+            stats["recent_sessions"] = (await cursor.fetchone())[0]
+        
+        # Generation history count
+        async with db.execute("""
+            SELECT COUNT(*) FROM generation_history
+        """) as cursor:
+            stats["total_generations"] = (await cursor.fetchone())[0]
+        
+        # Active preferences count
+        async with db.execute("""
+            SELECT COUNT(*) FROM user_preferences
+        """) as cursor:
+            stats["total_preferences"] = (await cursor.fetchone())[0]
+    
+    return stats
 
 # Generation History Functions
 async def save_generation_record(record: GenerationRecord) -> int:

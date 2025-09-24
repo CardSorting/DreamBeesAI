@@ -87,6 +87,48 @@ if frontend_public_path.exists():
 # Global pipeline instance
 pipeline_instance: Optional[ProductionDiffusionPipeline] = None
 
+# Background cleanup task
+cleanup_task: Optional[asyncio.Task] = None
+
+async def periodic_cleanup():
+    """Periodic cleanup task that runs every hour."""
+    while True:
+        try:
+            # Wait for 1 hour (3600 seconds)
+            await asyncio.sleep(3600)
+            
+            logger.info("🧹 Starting periodic cleanup...")
+            
+            # Clean up expired sessions
+            try:
+                cleaned_count = await session_manager.cleanup_expired_sessions()
+                if cleaned_count > 0:
+                    logger.info(f"🧹 Periodic cleanup: removed {cleaned_count} expired sessions")
+            except Exception as e:
+                logger.error(f"❌ Periodic cleanup failed for sessions: {e}")
+            
+            # Clean up orphaned data
+            try:
+                orphaned_data = await session_manager.cleanup_orphaned_data()
+                if any(orphaned_data.values()):
+                    logger.info(f"🧹 Periodic cleanup: removed orphaned data: {orphaned_data}")
+            except Exception as e:
+                logger.error(f"❌ Periodic cleanup failed for orphaned data: {e}")
+            
+            # Log session statistics
+            try:
+                stats = await session_manager.get_session_stats()
+                logger.info(f"📊 Session stats: {stats}")
+            except Exception as e:
+                logger.error(f"❌ Failed to get session stats: {e}")
+                
+        except asyncio.CancelledError:
+            logger.info("🧹 Periodic cleanup task cancelled")
+            break
+        except Exception as e:
+            logger.error(f"❌ Periodic cleanup task error: {e}")
+            # Continue running even if there's an error
+
 # Pydantic models for request/response validation
 class ImageGenerationRequest(BaseModel):
     """Request model for image generation."""
@@ -1396,12 +1438,17 @@ async def startup_event():
         except Exception as e:
             logger.warning(f"⚠️  Failed to load fallback model: {e}")
     
-    # Clean up expired sessions on startup
+    # Clean up expired sessions and orphaned data on startup
     try:
         cleaned_count = await session_manager.cleanup_expired_sessions()
         logger.info(f"🧹 Cleaned up {cleaned_count} expired sessions")
+        
+        # Clean up orphaned data
+        orphaned_data = await session_manager.cleanup_orphaned_data()
+        if any(orphaned_data.values()):
+            logger.info(f"🧹 Cleaned up orphaned data: {orphaned_data}")
     except Exception as e:
-        logger.warning(f"⚠️  Failed to cleanup expired sessions: {e}")
+        logger.warning(f"⚠️  Failed to cleanup sessions: {e}")
     
     # Start task executor
     try:
@@ -1409,6 +1456,11 @@ async def startup_event():
         logger.info("✅ Task executor started")
     except Exception as e:
         logger.error(f"❌ Failed to start task executor: {e}")
+    
+    # Start background cleanup task
+    global cleanup_task
+    cleanup_task = asyncio.create_task(periodic_cleanup())
+    logger.info("✅ Background cleanup task started")
     
     logger.info("✅ API startup completed")
 
@@ -1436,6 +1488,16 @@ async def shutdown_event():
         logger.info("✅ Database connections closed")
     except Exception as e:
         logger.error(f"❌ Failed to cleanup database: {e}")
+    
+    # Cancel background cleanup task
+    global cleanup_task
+    if cleanup_task and not cleanup_task.done():
+        cleanup_task.cancel()
+        try:
+            await cleanup_task
+        except asyncio.CancelledError:
+            pass
+        logger.info("✅ Background cleanup task cancelled")
     
     logger.info("✅ API shutdown completed")
 

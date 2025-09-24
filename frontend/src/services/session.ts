@@ -10,6 +10,9 @@ import DreamFastAPI from './api'
 
 export interface SessionData {
   sessionId: string
+  sessionUuid: string
+  sessionName?: string
+  sessionDescription?: string
   userData?: Record<string, any>
   preferences: Record<string, string>
   history: Array<{
@@ -78,13 +81,16 @@ class SessionManager {
       // Try to restore session from localStorage
       const storedSessionId = localStorage.getItem(this.SESSION_ID_KEY)
       
-      if (storedSessionId) {
+        if (storedSessionId) {
         // Validate existing session
         const sessionResponse = await DreamFastAPI.getSession(storedSessionId)
         if (sessionResponse.success) {
           this.sessionId = storedSessionId
           this.sessionData = {
             sessionId: storedSessionId,
+            sessionUuid: sessionResponse.session_uuid || storedSessionId,
+            sessionName: sessionResponse.session_name,
+            sessionDescription: sessionResponse.session_description,
             userData: sessionResponse.user_data,
             preferences: {},
             history: []
@@ -125,6 +131,9 @@ class SessionManager {
         this.sessionId = response.session_id
         this.sessionData = {
           sessionId: response.session_id,
+          sessionUuid: response.session_uuid || response.session_id,
+          sessionName: response.session_name,
+          sessionDescription: response.session_description,
           userData: response.user_data,
           preferences: {},
           history: []
