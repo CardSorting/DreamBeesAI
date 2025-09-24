@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save } from 'lucide-react'
+import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { DreamFastAPI } from '../services/api'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
@@ -36,6 +36,77 @@ export default function GeneratePage() {
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
   const [progressInterval, setProgressInterval] = useState<number | null>(null)
   const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null)
+  const [generationStartTime, setGenerationStartTime] = useState<number | null>(null)
+  const [currentPhase, setCurrentPhase] = useState<string>('')
+  const [totalSteps, setTotalSteps] = useState<number>(0)
+  const [completedSteps, setCompletedSteps] = useState<number>(0)
+  const [elapsedTime, setElapsedTime] = useState<number>(0)
+
+
+  // Helper function to format time remaining
+  const formatTimeRemaining = (seconds: number): string => {
+    if (seconds < 60) {
+      return `${Math.round(seconds)}s`
+    } else {
+      const minutes = Math.floor(seconds / 60)
+      const remainingSeconds = Math.round(seconds % 60)
+      return `${minutes}m ${remainingSeconds}s`
+    }
+  }
+
+  // Helper function to get phase information with friendly messages
+  const getPhaseInfo = (status: string, progress: number, modelName?: string, steps?: number) => {
+    const phases = [
+      { 
+        id: 'initializing', 
+        name: 'Preparing Magic', 
+        icon: Brain, 
+        description: `Loading ${modelName || 'your model'} and setting up the creative workspace...`,
+        friendlyMessage: 'Getting everything ready for your masterpiece! 🎨'
+      },
+      { 
+        id: 'processing', 
+        name: 'Creating Art', 
+        icon: Palette, 
+        description: `Painting your vision with ${steps || 20} careful brushstrokes...`,
+        friendlyMessage: 'Watch the magic happen! ✨'
+      },
+      { 
+        id: 'finalizing', 
+        name: 'Adding Polish', 
+        icon: Zap, 
+        description: 'Adding the final touches and preparing your artwork...',
+        friendlyMessage: 'Almost there! Adding those perfect details! 🌟'
+      },
+      { 
+        id: 'complete', 
+        name: 'Complete', 
+        icon: CheckCircle, 
+        description: 'Your artwork is ready!',
+        friendlyMessage: 'Ta-da! Your creation is complete! 🎉'
+      }
+    ]
+
+    switch (status) {
+      case 'starting':
+        return { ...phases[0], progress: 10 }
+      case 'inference_complete':
+        return { ...phases[2], progress: 90 }
+      case 'complete':
+        return { ...phases[3], progress: 100 }
+      case 'error':
+        return { 
+          id: 'error', 
+          name: 'Oops!', 
+          icon: AlertCircle, 
+          description: 'Something went wrong during generation', 
+          friendlyMessage: 'Don\'t worry, let\'s try again! 💪',
+          progress: 0 
+        }
+      default:
+        return { ...phases[1], progress: Math.max(20, Math.min(80, progress)) }
+    }
+  }
 
   // Load form data from session preferences
   const loadFormDataFromSession = (): GenerationFormData => {
@@ -198,6 +269,7 @@ export default function GeneratePage() {
     )
   }
 
+
   // Generate image
   const handleGenerate = async () => {
     if (!formData.prompt.trim()) {
@@ -206,10 +278,15 @@ export default function GeneratePage() {
     }
 
     setIsGenerating(true)
-    setProgress(0) // Start with 0% - we'll show meaningful steps instead
+    setProgress(0)
     setCurrentStep('Initializing generation...')
+    setCurrentPhase('initializing')
     setError(null)
     setResult(null)
+    setGenerationStartTime(Date.now())
+    setTotalSteps(formData.num_inference_steps)
+    setCompletedSteps(0)
+    
 
     // Clear any existing progress interval
     if (progressInterval) {
@@ -229,38 +306,43 @@ export default function GeneratePage() {
       }
 
       await DreamFastAPI.generateImageStream(request, (progress) => {
-        // Update current step with meaningful messages
-        setCurrentStep(progress.message || 'Processing...')
+        // Get enhanced phase information with friendly messages
+        const phaseInfo = getPhaseInfo(
+          progress.status, 
+          progress.progress || 0, 
+          selectedModel?.name, 
+          formData.num_inference_steps
+        )
         
-        // Simple progress tracking based on status - no complex simulation
-        switch (progress.status) {
-          case 'starting':
-            setProgress(10)
-            setCurrentStep('Loading model and preparing generation...')
-            break
-          case 'inference_complete':
-            setProgress(90)
-            setCurrentStep('Processing complete, finalizing image...')
-            break
-          case 'complete':
-            setProgress(100)
-            setCurrentStep('Generation complete!')
-            break
-          case 'error':
-            setProgress(0)
-            setCurrentStep('')
-            break
-          default:
-            // For other statuses, show a generic processing message
-            setCurrentStep('Generating image...')
+        // Update phase if it changed
+        if (currentPhase !== phaseInfo.id) {
+          setCurrentPhase(phaseInfo.id)
         }
+        
+        setCurrentStep(phaseInfo.description)
+        setProgress(phaseInfo.progress)
+        
+        // Update step progress for processing phase
+        if (phaseInfo.id === 'processing' && progress.step) {
+          setCompletedSteps(progress.step)
+        }
+        
 
         if (progress.status === 'complete' && progress.success) {
           setIsGenerating(false)
           setProgress(100)
-          setCurrentStep('Generation complete!')
+          setCurrentPhase('complete')
+          setCurrentStep(phaseInfo.friendlyMessage)
           setResult(progress)
-          toast.success('Image generated successfully!')
+          setCompletedSteps(totalSteps)
+          
+          // Show success animation briefly before hiding progress
+          setTimeout(() => {
+            setCurrentStep('')
+            setCurrentPhase('')
+          }, 3000)
+          
+          toast.success('🎉 Your artwork is ready!')
           
           // Save current form data as preferences and refresh session history
           saveFormDataAsPreferences()
@@ -268,16 +350,18 @@ export default function GeneratePage() {
         } else if (progress.status === 'error') {
           setIsGenerating(false)
           setProgress(0)
-          setCurrentStep('')
+          setCurrentPhase('error')
+          setCurrentStep(phaseInfo.friendlyMessage)
           setError(progress.error || 'Generation failed')
-          toast.error(progress.error || 'Generation failed')
+          toast.error(phaseInfo.friendlyMessage)
         }
       })
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Generation failed'
       setIsGenerating(false)
       setProgress(0)
-      setCurrentStep('')
+      setCurrentStep('Don\'t worry, let\'s try again! 💪')
+      setCurrentPhase('error')
       setError(errorMessage)
       
       // Clear any existing progress interval
@@ -286,7 +370,7 @@ export default function GeneratePage() {
         setProgressInterval(null)
       }
       
-      toast.error(errorMessage)
+      toast.error('Don\'t worry, let\'s try again! 💪')
     }
   }
 
@@ -333,7 +417,12 @@ export default function GeneratePage() {
     setError(null)
     setProgress(0)
     setCurrentStep('')
+    setCurrentPhase('')
     setSavedImageUrl(null)
+    setGenerationStartTime(null)
+    setTotalSteps(0)
+    setCompletedSteps(0)
+    setElapsedTime(0)
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -341,6 +430,25 @@ export default function GeneratePage() {
       setProgressInterval(null)
     }
   }
+
+  // Update elapsed time every second when generating
+  useEffect(() => {
+    let timer: number | null = null
+    
+    if (isGenerating && generationStartTime) {
+      timer = setInterval(() => {
+        setElapsedTime((Date.now() - generationStartTime) / 1000)
+      }, 1000)
+    } else {
+      setElapsedTime(0)
+    }
+    
+    return () => {
+      if (timer) {
+        clearInterval(timer)
+      }
+    }
+  }, [isGenerating, generationStartTime])
 
   // Cleanup interval on unmount
   useEffect(() => {
@@ -357,7 +465,7 @@ export default function GeneratePage() {
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Generate Images</h1>
-          <p className="text-gray-600">Create stunning AI artwork with Stable Diffusion</p>
+          <p className="text-gray-600">Create stunning AI artwork with DreamFast</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -601,12 +709,16 @@ export default function GeneratePage() {
                 <button
                   onClick={handleGenerate}
                   disabled={isGenerating || !formData.prompt.trim()}
-                  className="btn-primary w-full text-lg py-3"
+                  className={`w-full text-lg py-3 ${
+                    isGenerating 
+                      ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white cursor-not-allowed opacity-75' 
+                      : 'btn-primary'
+                  }`}
                 >
                   {isGenerating ? (
                     <>
-                      <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
-                      Generating Image...
+                      <Palette className="h-5 w-5 mr-2 animate-pulse" />
+                      Creating Your Artwork...
                     </>
                   ) : (
                     <>
@@ -615,34 +727,206 @@ export default function GeneratePage() {
                     </>
                   )}
                 </button>
+                {isGenerating && (
+                  <div className="text-center text-sm text-gray-600 mt-2">
+                    Please wait while we create your masterpiece! 🎨
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Progress */}
-            {isGenerating && (
-              <div className="card">
+            {/* Enhanced Progress with Friendly Experience */}
+            {(isGenerating || currentPhase === 'complete') && (
+              <div className="card border-2 border-gradient-to-r from-purple-200 to-pink-200 shadow-lg">
                 <div className="card-body">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-gray-700">{currentStep}</span>
-                      <div className="flex items-center space-x-2">
-                        <RefreshCw className="h-4 w-4 animate-spin text-primary-600" />
-                        <span className="text-xs text-gray-500">Processing...</span>
+                  <div className="space-y-8">
+                    {/* Main Status with Friendly Message */}
+                    <div className="text-center space-y-4">
+                      <div className="flex items-center justify-center">
+                        <div className={`p-4 rounded-full ${
+                          currentPhase === 'initializing' ? 'bg-blue-100' :
+                          currentPhase === 'processing' ? 'bg-purple-100' :
+                          currentPhase === 'finalizing' ? 'bg-yellow-100' :
+                          currentPhase === 'complete' ? 'bg-green-100' :
+                          'bg-red-100'
+                        }`}>
+                          {currentPhase === 'initializing' && <Brain className="h-10 w-10 animate-pulse text-blue-600" />}
+                          {currentPhase === 'processing' && <Palette className="h-10 w-10 animate-bounce text-purple-600" />}
+                          {currentPhase === 'finalizing' && <Zap className="h-10 w-10 animate-pulse text-yellow-600" />}
+                          {currentPhase === 'complete' && <CheckCircle className="h-10 w-10 text-green-600 animate-bounce" />}
+                          {currentPhase === 'error' && <AlertCircle className="h-10 w-10 text-red-600" />}
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <h3 className="text-xl font-bold text-gray-800">
+                          {currentPhase === 'initializing' && '🧠 Preparing Magic'}
+                          {currentPhase === 'processing' && '🎨 Creating Art'}
+                          {currentPhase === 'finalizing' && '✨ Adding Polish'}
+                          {currentPhase === 'complete' && '🎉 Complete!'}
+                          {currentPhase === 'error' && '😅 Oops!'}
+                        </h3>
+                        <p className="text-base text-gray-600 leading-relaxed max-w-md mx-auto">
+                          {currentStep}
+                        </p>
                       </div>
                     </div>
-                    <div className="progress-bar">
-                      <div 
-                        className="progress-fill bg-primary-500 transition-all duration-300 ease-out"
-                        style={{ width: `${progress}%` }}
-                      />
+
+                    {/* User Prompt Display */}
+                    <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-2xl p-6 shadow-md border border-indigo-100">
+                      <div className="text-center space-y-3">
+                        <div className="flex items-center justify-center space-x-2 text-indigo-700 mb-2">
+                          <Sparkles className="h-5 w-5" />
+                          <span className="text-base font-semibold">Your Prompt</span>
+                        </div>
+                        <div className="bg-white rounded-xl p-4 shadow-sm border border-indigo-100">
+                          <p className="text-gray-800 font-medium leading-relaxed">
+                            {formData.prompt}
+                          </p>
+                        </div>
+                        {formData.negative_prompt && (
+                          <div className="text-center">
+                            <div className="text-xs text-gray-500 mb-1">Negative Prompt</div>
+                            <div className="bg-gray-50 rounded-lg p-3 text-sm text-gray-600 italic">
+                              {formData.negative_prompt}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-xs text-gray-500 text-center">
-                      {progress === 0 && 'Initializing...'}
-                      {progress > 0 && progress < 10 && 'Preparing generation...'}
-                      {progress >= 10 && progress < 90 && 'Generating image...'}
-                      {progress >= 90 && progress < 100 && 'Finalizing...'}
-                      {progress === 100 && 'Complete!'}
+
+                    {/* Enhanced Progress Bar */}
+                    <div className="space-y-6">
+                      <div className="relative">
+                        <div className="h-4 rounded-full overflow-hidden bg-gradient-to-r from-gray-100 to-gray-200 shadow-inner">
+                          <div 
+                            className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 transition-all duration-1000 ease-out relative shadow-lg"
+                            style={{ width: `${progress}%` }}
+                          >
+                            <div className="absolute inset-0 bg-white opacity-20 animate-pulse"></div>
+                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-30 animate-pulse"></div>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Centered Time Counter */}
+                      <div className="flex justify-center">
+                        <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl p-6 shadow-md border border-blue-100">
+                          <div className="text-center space-y-2">
+                            <div className="flex items-center justify-center space-x-2 text-blue-700 mb-2">
+                              <Clock className="h-5 w-5" />
+                              <span className="text-sm font-semibold">Elapsed Time</span>
+                            </div>
+                            <div className="text-3xl font-bold text-blue-800 font-mono">
+                              {formatTimeRemaining(elapsedTime)}
+                            </div>
+                            <div className="text-sm text-blue-600 font-medium">
+                              {currentPhase === 'processing' ? 'Creating your artwork...' : 'Working hard...'}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Step Information (when processing) */}
+                      {currentPhase === 'processing' && (
+                        <div className="flex justify-center">
+                          <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-6 shadow-md border border-purple-100">
+                            <div className="text-center space-y-2">
+                              <div className="flex items-center justify-center space-x-2 text-purple-700 mb-2">
+                                <Palette className="h-5 w-5" />
+                                <span className="text-sm font-semibold">Inference Steps</span>
+                              </div>
+                              <div className="text-2xl font-bold text-purple-800 font-mono">
+                                {completedSteps} / {totalSteps}
+                              </div>
+                              <div className="text-sm text-purple-600 font-medium">
+                                {completedSteps > 0 ? 'Painting in progress...' : 'Starting to paint...'}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
                     </div>
+
+                    {/* Enhanced Phase Journey */}
+                    <div className="space-y-4">
+                      <h4 className="text-base font-semibold text-gray-700 text-center">Creation Journey</h4>
+                      <div className="flex items-center justify-between px-4">
+                        {[
+                          { id: 'initializing', name: 'Setup', icon: Brain, emoji: '🧠', color: 'blue' },
+                          { id: 'processing', name: 'Paint', icon: Palette, emoji: '🎨', color: 'purple' },
+                          { id: 'finalizing', name: 'Polish', icon: Zap, emoji: '✨', color: 'yellow' }
+                        ].map((phase, index) => {
+                          const isActive = currentPhase === phase.id
+                          const isCompleted = ['initializing', 'processing', 'finalizing'].indexOf(currentPhase) > index
+                          
+                          return (
+                            <div key={phase.id} className="flex flex-col items-center space-y-3 flex-1 relative">
+                              <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl shadow-lg transition-all duration-300 ${
+                                isActive
+                                  ? `bg-gradient-to-r from-${phase.color}-500 to-${phase.color}-600 text-white animate-pulse shadow-${phase.color}-200`
+                                  : isCompleted
+                                  ? 'bg-gradient-to-r from-green-500 to-green-600 text-white shadow-green-200'
+                                  : 'bg-gray-200 text-gray-400 shadow-gray-100'
+                              }`}>
+                                {isCompleted ? '✓' : phase.emoji}
+                              </div>
+                              <div className={`text-sm font-semibold text-center px-2 py-1 rounded-lg ${
+                                isActive 
+                                  ? `bg-${phase.color}-100 text-${phase.color}-800` 
+                                  : isCompleted 
+                                  ? 'bg-green-100 text-green-800' 
+                                  : 'bg-gray-100 text-gray-500'
+                              }`}>
+                                {phase.name}
+                              </div>
+                              {index < 2 && (
+                                <div className={`absolute top-7 left-1/2 w-full h-1 rounded-full transform translate-x-1/2 ${
+                                  isCompleted ? 'bg-gradient-to-r from-green-500 to-green-400' : 'bg-gray-200'
+                                }`}></div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Enhanced Model and Settings Info */}
+                    {selectedModel && (
+                      <div className="bg-gradient-to-r from-gray-50 to-gray-100 rounded-2xl p-6 shadow-md border border-gray-200">
+                        <div className="text-center space-y-4">
+                          <div className="text-base font-semibold text-gray-700 mb-4">Current Settings</div>
+                          <div className="grid grid-cols-2 gap-3 text-sm">
+                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
+                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">Model</div>
+                              <div className="font-bold text-gray-800 truncate">{selectedModel.name}</div>
+                            </div>
+                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
+                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">Steps</div>
+                              <div className="font-bold text-gray-800">{formData.num_inference_steps}</div>
+                            </div>
+                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
+                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">Size</div>
+                              <div className="font-bold text-gray-800">{formData.width}×{formData.height}</div>
+                            </div>
+                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
+                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">CFG Scale</div>
+                              <div className="font-bold text-gray-800">{formData.guidance_scale}</div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Enhanced Motivational Message */}
+                    {currentPhase === 'processing' && (
+                      <div className="text-center">
+                        <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-4 border border-purple-100">
+                          <div className="text-base text-purple-700 italic font-medium">
+                            "Every great artwork starts with a single brushstroke..." 🖌️
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
