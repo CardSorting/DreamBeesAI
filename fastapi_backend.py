@@ -48,9 +48,15 @@ from production_pipeline import ProductionDiffusionPipeline, list_available_mode
 from database import initialize_database, cleanup_database
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
-# Import simple task executor
-from simple_task_executor import submit_generation_task, get_task_status, get_queue_stats, start_task_executor, stop_task_executor
-from inmemory_task_storage import get_task_record, get_session_tasks, get_queue_stats as get_memory_queue_stats
+# Import Huey task system
+from huey_config import get_huey, start_consumer, stop_consumer, get_queue_stats as get_huey_queue_stats, clear_queue
+from huey_tasks import (
+    submit_generation_task, 
+    submit_model_switch_task, 
+    submit_model_load_task, 
+    submit_cleanup_task
+)
+from inmemory_task_storage import get_task_record, get_session_tasks, get_queue_stats as get_memory_queue_stats, task_storage
 
 # Set up logging
 logging.basicConfig(
@@ -280,6 +286,80 @@ class ModelUploadResponse(BaseModel):
 # Global variables for tracking
 startup_time = time.time()
 
+# Huey instance
+huey = get_huey()
+
+def get_task_status(task_id: str) -> Dict[str, Any]:
+    """
+    Get task status from Huey and in-memory storage.
+    
+    Args:
+        task_id: Task identifier
+        
+    Returns:
+        Dict containing task status information
+    """
+    try:
+        # Get task record from in-memory storage
+        task_record = task_storage.get_task_record(task_id)
+        
+        if not task_record:
+            return {
+                "state": "NOT_FOUND",
+                "error": "Task not found"
+            }
+        
+        # Get Huey task result if available
+        huey_result = None
+        try:
+            # Check if task is in Huey results
+            huey_task = huey.get(task_id)
+            if huey_task is not None:
+                huey_result = huey_task
+        except Exception:
+            # Task might not be in results yet
+            pass
+        
+        # Determine state based on task record and Huey result
+        if task_record.status == 'success' and huey_result is not None:
+            return {
+                "state": "SUCCESS",
+                "result": task_record.result_data,
+                "task_id": task_id,
+                "created_at": task_record.created_at.isoformat() if task_record.created_at else None,
+                "started_at": task_record.started_at.isoformat() if task_record.started_at else None,
+                "completed_at": task_record.completed_at.isoformat() if task_record.completed_at else None
+            }
+        elif task_record.status == 'failure':
+            return {
+                "state": "FAILURE",
+                "error": task_record.error_message,
+                "task_id": task_id,
+                "created_at": task_record.created_at.isoformat() if task_record.created_at else None,
+                "started_at": task_record.started_at.isoformat() if task_record.started_at else None,
+                "completed_at": task_record.completed_at.isoformat() if task_record.completed_at else None
+            }
+        elif task_record.status == 'started':
+            return {
+                "state": "STARTED",
+                "task_id": task_id,
+                "created_at": task_record.created_at.isoformat() if task_record.created_at else None,
+                "started_at": task_record.started_at.isoformat() if task_record.started_at else None
+            }
+        else:  # pending
+            return {
+                "state": "PENDING",
+                "task_id": task_id,
+                "created_at": task_record.created_at.isoformat() if task_record.created_at else None
+            }
+            
+    except Exception as e:
+        logger.error(f"Error getting task status for {task_id}: {e}")
+        return {
+            "state": "ERROR",
+            "error": str(e)
+        }
+
 # Dependency to get pipeline instance
 async def get_pipeline() -> ProductionDiffusionPipeline:
     """Get or create pipeline instance."""
@@ -455,39 +535,43 @@ async def get_model_info(model_name: str):
         raise HTTPException(status_code=500, detail=f"Failed to get model info: {str(e)}")
 
 @app.post("/models/switch", response_model=Dict[str, Any])
-async def switch_model(request: ModelSwitchRequest, pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)):
-    """Switch to a different model."""
+async def switch_model(request: ModelSwitchRequest, session_id: str = Depends(get_current_session)):
+    """Switch to a different model using Huey background task."""
     try:
-        result = pipeline.switch_model(request.model_name)
-        logger.info(f"Model switched to: {request.model_name}")
+        # Submit model switch task to Huey
+        task_id = submit_model_switch_task(request.model_name, session_id)
+        logger.info(f"Model switch task submitted: {task_id} for model: {request.model_name}")
+        
         return {
             "success": True,
-            "message": f"Model switched to {request.model_name}",
-            "result": result
+            "message": f"Model switch task submitted for {request.model_name}",
+            "task_id": task_id,
+            "status": "pending"
         }
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"Failed to switch model: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to switch model: {str(e)}")
+        logger.error(f"Failed to submit model switch task: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to submit model switch task: {str(e)}")
 
 @app.post("/models/load", response_model=Dict[str, Any])
 async def load_model(
     model_name: Optional[str] = None,
-    pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)
+    session_id: str = Depends(get_current_session)
 ):
-    """Load a model (optionally switch first)."""
+    """Load a model using Huey background task."""
     try:
-        result = await pipeline.load_model(model_name)
-        logger.info(f"Model loaded: {model_name or 'default'}")
+        # Submit model load task to Huey
+        task_id = submit_model_load_task(model_name, session_id)
+        logger.info(f"Model load task submitted: {task_id} for model: {model_name or 'default'}")
+        
         return {
             "success": True,
-            "message": "Model loaded successfully",
-            "result": result
+            "message": f"Model load task submitted for {model_name or 'default'}",
+            "task_id": task_id,
+            "status": "pending"
         }
     except Exception as e:
-        logger.error(f"Failed to load model: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to load model: {str(e)}")
+        logger.error(f"Failed to submit model load task: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to submit model load task: {str(e)}")
 
 @app.post("/models/upload", response_model=ModelUploadResponse)
 async def upload_model(
@@ -1393,16 +1477,83 @@ async def delete_image(filename: str, session_id: str = Depends(get_current_sess
         return {"success": False, "error": str(e)}
 
 @app.post("/cleanup")
-async def cleanup_resources(pipeline: ProductionDiffusionPipeline = Depends(get_pipeline)):
-    """Clean up pipeline resources."""
+async def cleanup_resources(session_id: str = Depends(get_current_session)):
+    """Clean up pipeline resources using Huey background task."""
     try:
-        pipeline.cleanup()
-        return {"success": True, "message": "Resources cleaned up successfully"}
+        # Submit cleanup task to Huey
+        task_id = submit_cleanup_task(session_id)
+        logger.info(f"Cleanup task submitted: {task_id}")
+        
+        return {
+            "success": True,
+            "message": "Cleanup task submitted successfully",
+            "task_id": task_id,
+            "status": "pending"
+        }
     except Exception as e:
-        logger.error(f"Cleanup failed: {e}")
-        raise HTTPException(status_code=500, detail=f"Cleanup failed: {str(e)}")
+        logger.error(f"Failed to submit cleanup task: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to submit cleanup task: {str(e)}")
 
-# Task cleanup endpoint removed - using OpenAI-compatible synchronous API only
+# Task management endpoints
+@app.get("/tasks/{task_id}/status", response_model=Dict[str, Any])
+async def get_task_status_endpoint(task_id: str):
+    """Get the status of a specific task."""
+    try:
+        status = get_task_status(task_id)
+        return {
+            "success": True,
+            "task_id": task_id,
+            "status": status
+        }
+    except Exception as e:
+        logger.error(f"Failed to get task status for {task_id}: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to get task status: {str(e)}")
+
+@app.get("/tasks/queue/stats", response_model=Dict[str, Any])
+async def get_queue_stats_endpoint():
+    """Get queue statistics."""
+    try:
+        # Get Huey queue stats
+        huey_stats = get_huey_queue_stats()
+        
+        # Get in-memory storage stats
+        memory_stats = get_memory_queue_stats()
+        
+        return {
+            "success": True,
+            "huey_queue": huey_stats,
+            "memory_storage": memory_stats,
+            "combined": {
+                "total_pending": huey_stats.get('pending', 0) + memory_stats.get('pending', 0),
+                "total_success": memory_stats.get('success', 0),
+                "total_failure": memory_stats.get('failure', 0),
+                "total_tasks": memory_stats.get('total', 0)
+            }
+        }
+    except Exception as e:
+        logger.error(f"Failed to get queue stats: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to get queue stats: {str(e)}")
+
+@app.post("/tasks/queue/clear", response_model=Dict[str, Any])
+async def clear_queue_endpoint():
+    """Clear all tasks from the queue."""
+    try:
+        # Clear Huey queue
+        clear_queue()
+        
+        # Clear in-memory storage
+        from inmemory_task_storage import clear_all_tasks
+        cleared_count = clear_all_tasks()
+        
+        logger.info(f"Cleared queue: {cleared_count} tasks removed")
+        
+        return {
+            "success": True,
+            "message": f"Queue cleared successfully, {cleared_count} tasks removed"
+        }
+    except Exception as e:
+        logger.error(f"Failed to clear queue: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to clear queue: {str(e)}")
 
 # OpenAI-style error response model
 class OpenAIError(BaseModel):
@@ -1498,12 +1649,13 @@ async def startup_event():
     except Exception as e:
         logger.warning(f"⚠️  Failed to cleanup sessions: {e}")
     
-    # Start task executor
+    # Start Huey consumer
     try:
-        start_task_executor()
-        logger.info("✅ Task executor started")
+        # Note: Huey consumer should be started in a separate process
+        # For now, we'll just initialize the Huey instance
+        logger.info("✅ Huey task queue initialized")
     except Exception as e:
-        logger.error(f"❌ Failed to start task executor: {e}")
+        logger.error(f"❌ Failed to initialize Huey: {e}")
     
     # Start background cleanup task
     global cleanup_task
@@ -1523,12 +1675,12 @@ async def shutdown_event():
         pipeline_instance.cleanup()
         pipeline_instance = None
     
-    # Stop task executor
+    # Stop Huey consumer
     try:
-        stop_task_executor()
-        logger.info("✅ Task executor stopped")
+        stop_consumer()
+        logger.info("✅ Huey consumer stopped")
     except Exception as e:
-        logger.error(f"❌ Failed to stop task executor: {e}")
+        logger.error(f"❌ Failed to stop Huey consumer: {e}")
     
     # Clean up database
     try:

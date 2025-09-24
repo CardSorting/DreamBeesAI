@@ -98,7 +98,10 @@ aiosqlite>=0.19.0
 sqlalchemy>=2.0.0
 alembic>=1.13.0
 
-# Note: Celery removed - using simple task executor instead
+# Task queue
+huey>=2.5.0
+
+# Note: Celery removed - using Huey for task queue instead
 
 # Development dependencies (optional)
 pytest>=7.0.0
