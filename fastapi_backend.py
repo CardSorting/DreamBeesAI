@@ -834,7 +834,111 @@ async def create_image_generation(
         )
 
 
-# Task management endpoints removed - using OpenAI-compatible synchronous API only
+# Async task management endpoints for non-blocking UI
+@app.post("/v1/tasks/generate", response_model=Dict[str, Any])
+async def submit_generation_task_async(
+    request: ImageGenerationRequest,
+    session_id: str = Depends(get_current_session)
+):
+    """Submit a generation task asynchronously and return immediately with task ID."""
+    try:
+        logger.info(f"Async image generation task submission: {request.prompt[:50]}...")
+        
+        # Extract dimensions from size
+        width, height = request.get_dimensions()
+        
+        # Prepare generation parameters
+        generation_params = {
+            "prompt": request.prompt,
+            "negative_prompt": request.negative_prompt,
+            "width": width,
+            "height": height,
+            "num_inference_steps": request.num_inference_steps,
+            "guidance_scale": request.guidance_scale,
+            "seed": request.seed,
+            "scheduler": request.scheduler,
+            "model_name": request.model,
+            "lora_scale": request.lora_scale,
+            "return_image": True,
+            "return_metadata": True
+        }
+        
+        # Submit task to executor (non-blocking)
+        task_id = submit_generation_task(generation_params, session_id)
+        
+        logger.info(f"✅ Task {task_id} submitted successfully for session {session_id}")
+        
+        return {
+            "task_id": task_id,
+            "status": "submitted",
+            "message": "Generation task submitted successfully",
+            "estimated_duration": "2-5 minutes"
+        }
+        
+    except Exception as e:
+        logger.error(f"Failed to submit generation task: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to submit generation task: {str(e)}"
+        )
+
+@app.get("/v1/tasks/{task_id}/status", response_model=Dict[str, Any])
+async def get_task_status_endpoint(task_id: str):
+    """Get the status of a generation task."""
+    try:
+        task_status = get_task_status(task_id)
+        
+        # Enhance response with additional metadata
+        response = {
+            "task_id": task_id,
+            "state": task_status["state"],
+            "result": task_status.get("result"),
+            "info": task_status.get("info", {})
+        }
+        
+        # Add progress information
+        if task_status["state"] == "PENDING":
+            response["progress"] = 0
+            response["message"] = "Task is queued for processing"
+        elif task_status["state"] == "STARTED":
+            response["progress"] = 50
+            response["message"] = "Generation in progress..."
+        elif task_status["state"] == "SUCCESS":
+            response["progress"] = 100
+            response["message"] = "Generation completed successfully"
+        elif task_status["state"] == "FAILURE":
+            response["progress"] = 100
+            response["message"] = "Generation failed"
+        else:
+            response["progress"] = 0
+            response["message"] = "Unknown status"
+        
+        return response
+        
+    except Exception as e:
+        logger.error(f"Failed to get task status for {task_id}: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to get task status: {str(e)}"
+        )
+
+@app.get("/v1/tasks/queue/stats", response_model=Dict[str, Any])
+async def get_queue_stats_endpoint():
+    """Get queue statistics."""
+    try:
+        stats = get_queue_stats()
+        return {
+            "active_tasks": stats.get("active", 0),
+            "pending_tasks": stats.get("pending", 0),
+            "total_queued": stats.get("total_queued", 0),
+            "queue_healthy": stats.get("active", 0) < 10  # Simple health check
+        }
+    except Exception as e:
+        logger.error(f"Failed to get queue stats: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to get queue stats: {str(e)}"
+        )
 
 @app.post("/v1/images/generations/stream")
 async def create_image_generation_stream(

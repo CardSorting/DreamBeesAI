@@ -41,8 +41,8 @@ export default function GeneratePage() {
   const [completedSteps, setCompletedSteps] = useState<number>(0)
   const [elapsedTime, setElapsedTime] = useState<number>(0)
   const [startTime, setStartTime] = useState<number | null>(null)
-  
-  // Async task states removed - using OpenAI-compatible synchronous API
+  const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
+  const [queueStats, setQueueStats] = useState<{active_tasks: number, pending_tasks: number, total_queued: number} | null>(null)
 
 
   // Helper function to format time remaining
@@ -58,7 +58,7 @@ export default function GeneratePage() {
 
   // Helper function removed - using OpenAI-compatible synchronous API
 
-  // Function to generate image using OpenAI-compatible API
+  // Function to generate image using async task submission
   const generateImage = async () => {
     try {
       setIsGenerating(true)
@@ -74,8 +74,8 @@ export default function GeneratePage() {
       setElapsedTime(0)
       setStartTime(Date.now())
       
-      // Generate image using OpenAI-compatible API
-      const response = await DreamFastAPI.generateImage({
+      // Submit task asynchronously (non-blocking)
+      const taskResponse = await DreamFastAPI.submitGenerationTask({
         model: selectedModel?.name || 'dreamfast-sdxl-1.0',
         prompt: formData.prompt,
         negative_prompt: formData.negative_prompt || undefined,
@@ -91,58 +91,128 @@ export default function GeneratePage() {
         lora_scale: selectedLoRA ? parseFloat(formData.lora_scale) : undefined
       })
       
-      if (response.data && response.data.length > 0) {
-        const imageData = response.data[0]
-        const imageUrl = imageData.url
-        const base64Data = imageData.b64_json
+      const taskId = taskResponse.task_id
+      setCurrentTaskId(taskId)
+      console.log(`Task submitted with ID: ${taskId}`)
+      toast.success('Generation task submitted! Processing in background...')
+      
+      // Update queue stats
+      await updateQueueStats()
+      
+      // Start polling for task completion
+      await pollTaskStatus(taskId)
+      
+    } catch (error) {
+      console.error('Failed to submit task:', error)
+      setError(error instanceof Error ? error.message : 'Failed to submit generation task')
+      toast.error('Failed to submit generation task')
+      setIsGenerating(false)
+    }
+  }
+
+  // Function to poll task status until completion
+  const pollTaskStatus = async (taskId: string) => {
+    const maxPollTime = 10 * 60 * 1000 // 10 minutes
+    const pollInterval = 2000 // 2 seconds
+    const startTime = Date.now()
+    
+    const poll = async () => {
+      try {
+        const status = await DreamFastAPI.getTaskStatus(taskId)
         
-        setResult({
-          image_data: base64Data || imageUrl,
-          metadata: response.metadata
-        })
-        toast.success('Image generated successfully!')
+        // Update progress and status
+        if (status.progress !== undefined) {
+          setProgress(status.progress)
+        }
         
-        // Auto-save to gallery if image data is present
-        if (base64Data || imageUrl) {
-          const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-          const filename = `dreamfast-${timestamp}.png`
+        if (status.message) {
+          setCurrentStep(status.message)
+        }
+        
+        // Check if task is complete
+        if (status.state === 'SUCCESS' && status.result) {
+          const result = status.result
           
-          // If we have base64 data, save it directly
-          if (base64Data) {
-            const saveResult = await DreamFastAPI.saveImageToPublic(base64Data, filename)
+          // Set the result
+          setResult({
+            image_data: result.image_data,
+            metadata: result.metadata
+          })
+          
+          toast.success('Image generated successfully!')
+          
+          // Auto-save to gallery
+          if (result.image_data) {
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+            const filename = `dreamfast-${timestamp}.png`
+            
+            const saveResult = await DreamFastAPI.saveImageToPublic(result.image_data, filename)
             if (saveResult.success) {
               setSavedImageUrl(saveResult.url || null)
               toast.success('Image saved to gallery!')
             } else {
               console.warn('Failed to save image to gallery:', saveResult.error)
             }
-          } else if (imageUrl) {
-            // If we have a URL, set it directly
-            setSavedImageUrl(imageUrl)
           }
+          
+          // Reset generation state
+          setIsGenerating(false)
+          setProgress(100)
+          setCurrentStep('Generation completed')
+          setCurrentPhase('')
+          setTotalSteps(0)
+          setCompletedSteps(0)
+          setElapsedTime(0)
+          setStartTime(null)
+          
+          return // Exit polling
         }
-      } else {
-        throw new Error('No image data received')
+        
+        // Check if task failed
+        if (status.state === 'FAILURE') {
+          const errorMsg = status.result?.error_message || 'Generation failed'
+          setError(errorMsg)
+          toast.error(errorMsg)
+          setIsGenerating(false)
+          return // Exit polling
+        }
+        
+        // Check for timeout
+        if (Date.now() - startTime > maxPollTime) {
+          setError('Generation timeout - task took too long')
+          toast.error('Generation timeout')
+          setIsGenerating(false)
+          return // Exit polling
+        }
+        
+        // Continue polling if task is still running
+        if (status.state === 'PENDING' || status.state === 'STARTED') {
+          // Update queue stats during polling
+          updateQueueStats()
+          setTimeout(poll, pollInterval)
+        }
+        
+      } catch (error) {
+        console.error('Error polling task status:', error)
+        setError('Failed to check generation status')
+        toast.error('Failed to check generation status')
+        setIsGenerating(false)
       }
-    } catch (error) {
-      console.error('Failed to submit task:', error)
-      setError(error instanceof Error ? error.message : 'Failed to submit generation task')
-      toast.error('Failed to submit generation task')
-    } finally {
-      // Always reset generation state when done
-      setIsGenerating(false)
-      setProgress(0)
-      setCurrentStep('')
-      setCurrentPhase('')
-      setTotalSteps(0)
-      setCompletedSteps(0)
-      setElapsedTime(0)
-      setStartTime(null)
     }
+    
+    // Start polling
+    poll()
   }
 
-  // Task polling removed - using OpenAI-compatible synchronous API
-
+  // Function to update queue statistics
+  const updateQueueStats = async () => {
+    try {
+      const stats = await DreamFastAPI.getQueueStats()
+      setQueueStats(stats)
+    } catch (error) {
+      console.error('Failed to update queue stats:', error)
+    }
+  }
 
   // Load form data from session preferences
   const loadFormDataFromSession = (): GenerationFormData => {
@@ -184,7 +254,18 @@ export default function GeneratePage() {
     const loadModels = async () => {
       try {
         const response = await DreamFastAPI.getModels()
+        console.log('Models response:', response)
+        
+        // Check if response and models exist
+        if (!response || !response.models) {
+          console.error('Invalid models response:', response)
+          toast.error('Failed to load models from server')
+          return
+        }
+        
+        // Convert models object to array
         const models = Object.values(response.models)
+        console.log('Loaded models:', models.length, 'models available')
         setAvailableModels(models)
         
         // Initialize form with session preferences
@@ -204,7 +285,7 @@ export default function GeneratePage() {
         }
       } catch (error) {
         console.error('Failed to load models:', error)
-        toast.error('Failed to load models')
+        toast.error(`Failed to load models: ${error instanceof Error ? error.message : 'Unknown error'}`)
       }
     }
 
@@ -377,6 +458,7 @@ export default function GeneratePage() {
     setElapsedTime(0)
     setIsGenerating(false)
     setStartTime(null)
+    setCurrentTaskId(null)
     
     // Clear any existing progress interval
     if (progressInterval) {
@@ -412,6 +494,11 @@ export default function GeneratePage() {
       }
     }
   }, [progressInterval])
+
+  // Load initial queue stats
+  useEffect(() => {
+    updateQueueStats()
+  }, [])
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -680,17 +767,17 @@ export default function GeneratePage() {
               <div className="card-body">
                 <button
                   onClick={handleGenerate}
-                  disabled={isGenerating || !formData.prompt.trim()}
+                  disabled={!formData.prompt.trim()}
                   className={`w-full text-lg py-3 ${
                     isGenerating 
-                      ? 'bg-gradient-to-r from-purple-500 to-pink-500 text-white cursor-not-allowed opacity-75' 
+                      ? 'bg-gradient-to-r from-blue-500 to-purple-500 text-white' 
                       : 'btn-primary'
                   }`}
                 >
                   {isGenerating ? (
                     <>
                       <Palette className="h-5 w-5 mr-2 animate-pulse" />
-                      Creating Your Artwork...
+                      {queueStats && queueStats.pending_tasks > 0 ? 'Add to Queue' : 'Creating Your Artwork...'}
                     </>
                   ) : (
                     <>
@@ -701,14 +788,17 @@ export default function GeneratePage() {
                 </button>
                 {isGenerating && (
                   <div className="text-center text-sm text-gray-600 mt-2">
-                    Please wait while we create your masterpiece! 🎨
+                    {queueStats && queueStats.pending_tasks > 0 
+                      ? 'Your task has been queued! You can submit more tasks while waiting.' 
+                      : 'Please wait while we create your masterpiece! 🎨'
+                    }
                   </div>
                 )}
               </div>
             </div>
 
             {/* Queue Status Section */}
-            {false && (
+            {(queueStats || currentTaskId) && (
               <div className="card border-2 border-blue-200 shadow-lg">
                 <div className="card-header">
                   <h3 className="text-lg font-semibold text-gray-900 flex items-center">
@@ -717,7 +807,44 @@ export default function GeneratePage() {
                   </h3>
                 </div>
                 <div className="card-body">
-                  {/* Async task status removed - using OpenAI-compatible synchronous API */}
+                  {currentTaskId && (
+                    <div className="mb-4 p-3 bg-blue-50 rounded-lg">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-blue-800">
+                          Current Task ID:
+                        </span>
+                        <span className="text-xs font-mono text-blue-600">
+                          {currentTaskId.substring(0, 8)}...
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-blue-600">
+                        {isGenerating ? 'Processing...' : 'Completed'}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {queueStats && (
+                    <div className="grid grid-cols-2 gap-4 text-sm">
+                      <div className="text-center p-2 bg-green-50 rounded">
+                        <div className="font-semibold text-green-800">
+                          {queueStats.active_tasks}
+                        </div>
+                        <div className="text-green-600">Active</div>
+                      </div>
+                      <div className="text-center p-2 bg-yellow-50 rounded">
+                        <div className="font-semibold text-yellow-800">
+                          {queueStats.pending_tasks}
+                        </div>
+                        <div className="text-yellow-600">Pending</div>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {queueStats && queueStats.total_queued > 0 && (
+                    <div className="mt-3 text-xs text-gray-600 text-center">
+                      Tasks are processed sequentially - your task will start when ready
+                    </div>
+                  )}
                 </div>
               </div>
             )}

@@ -82,7 +82,7 @@ export interface ModelDeleteResponse {
 
 // Create axios instance with base configuration
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: '/api', // Use /api prefix to match Vite proxy configuration
   timeout: 300000, // 5 minutes for image generation
   headers: {
     'Content-Type': 'application/json',
@@ -139,8 +139,18 @@ export class DreamFastAPI {
 
   // Model Management
   static async getModels(): Promise<ModelsResponse> {
-    const response = await api.get<ModelsResponse>('/models')
-    return response.data
+    try {
+      const response = await api.get<ModelsResponse>('/models')
+      
+      if (!response || !response.data) {
+        throw new Error('No response data received from models endpoint')
+      }
+      
+      return response.data
+    } catch (error) {
+      console.error('Error in getModels:', error)
+      throw error
+    }
   }
 
   static async getModelInfo(modelName: string): Promise<ModelInfo> {
@@ -254,6 +264,54 @@ export class DreamFastAPI {
     metadata?: Record<string, any>
   }> {
     return await this.createImageGeneration(request)
+  }
+
+  // Async task submission methods for non-blocking UI
+  static async submitGenerationTask(request: {
+    model: string
+    prompt: string
+    n?: number
+    size?: string
+    response_format?: 'url' | 'b64_json'
+    quality?: 'standard' | 'hd'
+    style?: 'vivid' | 'natural'
+    user?: string
+    negative_prompt?: string
+    num_inference_steps?: number
+    guidance_scale?: number
+    seed?: number
+    scheduler?: string
+    lora_scale?: number
+  }): Promise<{
+    task_id: string
+    status: string
+    message: string
+    estimated_duration: string
+  }> {
+    const response = await api.post('/v1/tasks/generate', request)
+    return response.data
+  }
+
+  static async getTaskStatus(taskId: string): Promise<{
+    task_id: string
+    state: string
+    result?: any
+    info?: any
+    progress?: number
+    message?: string
+  }> {
+    const response = await api.get(`/v1/tasks/${taskId}/status`)
+    return response.data
+  }
+
+  static async getQueueStats(): Promise<{
+    active_tasks: number
+    pending_tasks: number
+    total_queued: number
+    queue_healthy: boolean
+  }> {
+    const response = await api.get('/v1/tasks/queue/stats')
+    return response.data
   }
 
   // OpenAI-compatible Streaming Generation
