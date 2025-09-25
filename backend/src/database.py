@@ -82,6 +82,20 @@ class UserPreferences(Base):
     created_at = Column(String, nullable=False)
     updated_at = Column(String, nullable=False)
 
+class APIKeys(Base):
+    """API keys table for external access."""
+    __tablename__ = "api_keys"
+    
+    id = Column(String, primary_key=True)
+    user_id = Column(String, nullable=False)
+    name = Column(String, nullable=False)
+    key_hash = Column(String, nullable=False, unique=True)
+    key_prefix = Column(String, nullable=False)
+    last_used = Column(String)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(String, nullable=False)
+    expires_at = Column(String)
+
 class TaskQueue(Base):
     """Task queue tracking table."""
     __tablename__ = "task_queue"
@@ -270,10 +284,27 @@ class DatabaseManager:
                     )
                 """)
                 
+                # API Keys table
+                await db.execute("""
+                    CREATE TABLE IF NOT EXISTS api_keys (
+                        id TEXT PRIMARY KEY,
+                        user_id TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        key_hash TEXT NOT NULL UNIQUE,
+                        key_prefix TEXT NOT NULL,
+                        last_used TEXT,
+                        is_active INTEGER NOT NULL DEFAULT 1,
+                        created_at TEXT NOT NULL,
+                        expires_at TEXT
+                    )
+                """)
+                
                 # Create indexes for better performance
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_session_id ON user_sessions(session_id)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_session_uuid ON user_sessions(session_uuid)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON user_sessions(expires_at)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_api_keys_key_hash ON api_keys(key_hash)")
+                await db.execute("CREATE INDEX IF NOT EXISTS idx_api_keys_user_id ON api_keys(user_id)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_sessions_is_active ON user_sessions(is_active)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_session_id ON generation_history(session_id)")
                 await db.execute("CREATE INDEX IF NOT EXISTS idx_generation_created_at ON generation_history(created_at)")
@@ -915,6 +946,144 @@ async def initialize_database():
     global async_session
     await db_manager.initialize()
     async_session = db_manager.session_factory
+
+# API Key Validation Functions
+async def validate_api_key(api_key: str) -> Optional[Dict[str, Any]]:
+    """Validate an API key and return user info if valid."""
+    if not api_key:
+        return None
+    
+    try:
+        # Hash the provided key
+        import hashlib
+        key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+        
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            cursor = await db.execute("""
+                SELECT id, user_id, name, key_prefix, last_used, is_active, created_at, expires_at
+                FROM api_keys 
+                WHERE key_hash = ? AND is_active = 1
+            """, (key_hash,))
+            
+            row = await cursor.fetchone()
+            if not row:
+                return None
+            
+            # Check if key is expired
+            if row[7]:  # expires_at
+                expires_at = datetime.fromisoformat(row[7])
+                if expires_at < datetime.utcnow():
+                    return None
+            
+            # Update last used timestamp
+            await db.execute("""
+                UPDATE api_keys 
+                SET last_used = ? 
+                WHERE id = ?
+            """, (datetime.utcnow().isoformat(), row[0]))
+            await db.commit()
+            
+            return {
+                "id": row[0],
+                "user_id": row[1],
+                "name": row[2],
+                "key_prefix": row[3],
+                "last_used": row[4],
+                "created_at": row[6],
+                "expires_at": row[7]
+            }
+            
+    except Exception as e:
+        logger.error(f"❌ Error validating API key: {e}")
+        return None
+
+async def create_api_key(user_id: str, name: str, expires_at: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
+    """Create a new API key for a user."""
+    try:
+        import secrets
+        import hashlib
+        
+        # Generate a secure API key
+        api_key = f"df_{secrets.token_urlsafe(32)}"
+        key_hash = hashlib.sha256(api_key.encode()).hexdigest()
+        key_prefix = api_key[:8]
+        
+        # Generate unique ID
+        key_id = secrets.token_urlsafe(16)
+        
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            await db.execute("""
+                INSERT INTO api_keys (id, user_id, name, key_hash, key_prefix, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (
+                key_id,
+                user_id,
+                name,
+                key_hash,
+                key_prefix,
+                datetime.utcnow().isoformat(),
+                expires_at.isoformat() if expires_at else None
+            ))
+            await db.commit()
+            
+            return {
+                "id": key_id,
+                "user_id": user_id,
+                "name": name,
+                "key": api_key,  # Only returned on creation
+                "key_prefix": key_prefix,
+                "created_at": datetime.utcnow().isoformat(),
+                "expires_at": expires_at.isoformat() if expires_at else None
+            }
+            
+    except Exception as e:
+        logger.error(f"❌ Error creating API key: {e}")
+        return None
+
+async def revoke_api_key(key_id: str, user_id: str) -> bool:
+    """Revoke an API key."""
+    try:
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            cursor = await db.execute("""
+                DELETE FROM api_keys 
+                WHERE id = ? AND user_id = ?
+            """, (key_id, user_id))
+            await db.commit()
+            
+            return cursor.rowcount > 0
+            
+    except Exception as e:
+        logger.error(f"❌ Error revoking API key: {e}")
+        return False
+
+async def get_user_api_keys(user_id: str) -> List[Dict[str, Any]]:
+    """Get all API keys for a user."""
+    try:
+        async with aiosqlite.connect(DATABASE_PATH) as db:
+            cursor = await db.execute("""
+                SELECT id, name, key_prefix, last_used, is_active, created_at, expires_at
+                FROM api_keys 
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+            """, (user_id,))
+            
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "id": row[0],
+                    "name": row[1],
+                    "key_prefix": row[2],
+                    "last_used": row[3],
+                    "is_active": bool(row[4]),
+                    "created_at": row[5],
+                    "expires_at": row[6]
+                }
+                for row in rows
+            ]
+            
+    except Exception as e:
+        logger.error(f"❌ Error getting user API keys: {e}")
+        return []
 
 # Cleanup function
 async def cleanup_database():

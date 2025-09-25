@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
+import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
+import { Session } from 'next-auth';
 import { dreamfastAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { generations } from '@/lib/db/schema';
@@ -11,7 +12,7 @@ export async function GET(
   context: { params: Promise<{ taskId: string }> }
 ) {
   try {
-    const session = await getServerSession(authOptions);
+    const session: Session | null = await getServerSession(authOptions);
 
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

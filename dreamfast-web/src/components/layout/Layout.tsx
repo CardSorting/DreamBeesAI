@@ -19,8 +19,10 @@ import {
   User,
   LogOut,
   LogIn,
+  Key,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { DreamFastSystemStatus } from '@/lib/api/dreamfast';
 
 interface LayoutProps {
   children: ReactNode;
@@ -30,13 +32,14 @@ const navigation = [
   { name: 'Generate', href: '/', icon: Palette },
   { name: 'Gallery', href: '/gallery', icon: ImageIcon },
   { name: 'Models', href: '/models', icon: Settings },
+  { name: 'API Keys', href: '/api-keys', icon: Key },
   { name: 'API Docs', href: '/docs', icon: BookOpen },
 ];
 
 export default function Layout({ children }: LayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
-  const [systemStatus, setSystemStatus] = useState<{ status: string; version: string } | null>(null);
+  const [systemStatus, setSystemStatus] = useState<DreamFastSystemStatus | null>(null);
   const { data: session, status } = useSession();
   const pathname = usePathname();
 

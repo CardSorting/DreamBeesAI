@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
+import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
+import { Session } from 'next-auth';
 import { dreamfastAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { loraModels } from '@/lib/db/schema';
@@ -20,7 +21,7 @@ interface LoRAModelInfo {
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
+    const session: Session | null = await getServerSession(authOptions);
     
     if (!session?.user?.id) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });

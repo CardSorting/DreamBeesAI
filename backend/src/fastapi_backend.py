@@ -45,7 +45,7 @@ import os
 from production_pipeline import ProductionDiffusionPipeline, list_available_models
 
 # Import database and session management
-from database import initialize_database, cleanup_database
+from database import initialize_database, cleanup_database, validate_api_key
 from session_manager import session_manager, get_session_id, initialize_session_preferences, SessionPreferences
 
 # Import simple task executor system
@@ -99,7 +99,7 @@ app = FastAPI(
 # Add middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Configure appropriately for production
+    allow_origins=["*"],  # Configure appropriately for production - should be restricted to your webapp domain
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -367,12 +367,60 @@ async def get_pipeline() -> ProductionDiffusionPipeline:
         logger.info("🚀 Created new pipeline instance")
     return pipeline_instance
 
-# Session dependency
+# Authentication dependencies
+async def verify_api_key(authorization: Optional[str] = Header(None)) -> bool:
+    """Verify API key from Authorization header."""
+    if not authorization:
+        return False
+    
+    try:
+        # Extract Bearer token
+        scheme, token = authorization.split()
+        if scheme.lower() != "bearer":
+            return False
+        
+        # First try database validation (for user-generated keys)
+        api_key_info = await validate_api_key(token)
+        if api_key_info:
+            logger.debug(f"✅ API key validated from database: {api_key_info['name']}")
+            return True
+        
+        # Fallback to environment variable (for admin keys)
+        expected_api_key = os.getenv("DREAMFAST_API_KEY")
+        if expected_api_key and token == expected_api_key:
+            logger.debug("✅ API key validated from environment")
+            return True
+        
+        logger.warning(f"⚠️  Invalid API key provided")
+        return False
+        
+    except (ValueError, AttributeError) as e:
+        logger.warning(f"⚠️  Malformed Authorization header: {e}")
+        return False
+
 async def get_current_session(
     x_session_id: Optional[str] = Header(None, alias="X-Session-ID"),
-    session_cookie: Optional[str] = Cookie(None, alias="session_id")
+    session_cookie: Optional[str] = Cookie(None, alias="session_id"),
+    authorization: Optional[str] = Header(None)
 ) -> str:
-    """Get or create current session ID."""
+    """Get or create current session ID with optional API key authentication."""
+    # Check if API key is provided and valid
+    if authorization and await verify_api_key(authorization):
+        # For API key authenticated requests, create a session or use existing
+        session_id = x_session_id or session_cookie
+        
+        if session_id:
+            # Validate existing session
+            session = await session_manager.validate_session(session_id)
+            if session:
+                return session_id
+        
+        # Create new session for API key authenticated request
+        new_session_id = await session_manager.create_new_session()
+        await initialize_session_preferences(new_session_id)
+        return new_session_id
+    
+    # Fallback to session-only authentication (for local development)
     session_id = x_session_id or session_cookie
     
     if session_id:
@@ -506,6 +554,22 @@ async def health_check():
             device="unknown",
             uptime_seconds=time.time() - startup_time
         )
+
+@app.get("/auth/status")
+async def auth_status(authorization: Optional[str] = Header(None)):
+    """Check authentication status."""
+    if authorization and await verify_api_key(authorization):
+        return {
+            "authenticated": True,
+            "method": "api_key",
+            "message": "API key authentication successful"
+        }
+    else:
+        return {
+            "authenticated": False,
+            "method": "none",
+            "message": "No valid authentication provided"
+        }
 
 @app.get("/models", response_model=Dict[str, Any])
 async def list_models():
