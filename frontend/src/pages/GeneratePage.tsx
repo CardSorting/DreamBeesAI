@@ -37,8 +37,6 @@ export default function GeneratePage() {
   const [progressInterval, setProgressInterval] = useState<number | null>(null)
   const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string>('')
-  const [totalSteps, setTotalSteps] = useState<number>(0)
-  const [completedSteps, setCompletedSteps] = useState<number>(0)
   const [elapsedTime, setElapsedTime] = useState<number>(0)
   const [startTime, setStartTime] = useState<number | null>(null)
   const [currentTaskId, setCurrentTaskId] = useState<string | null>(null)
@@ -72,8 +70,6 @@ export default function GeneratePage() {
         setProgress(0)
         setCurrentStep('')
         setCurrentPhase('')
-        setTotalSteps(0)
-        setCompletedSteps(0)
         setElapsedTime(0)
         setStartTime(Date.now())
       }
@@ -180,8 +176,6 @@ export default function GeneratePage() {
           setProgress(100)
           setCurrentStep('Generation completed')
           setCurrentPhase('complete')
-          setTotalSteps(0)
-          setCompletedSteps(0)
           setElapsedTime(0)
           setStartTime(null)
           
@@ -499,8 +493,6 @@ export default function GeneratePage() {
     setCurrentStep('')
     setCurrentPhase('')
     setSavedImageUrl(null)
-    setTotalSteps(0)
-    setCompletedSteps(0)
     setElapsedTime(0)
     setIsGenerating(false)
     setStartTime(null)
@@ -993,25 +985,6 @@ export default function GeneratePage() {
                         </div>
                       </div>
                       
-                      {/* Step Information (when processing) */}
-                      {currentPhase === 'processing' && (
-                        <div className="flex justify-center">
-                          <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-6 shadow-md border border-purple-100">
-                            <div className="text-center space-y-2">
-                              <div className="flex items-center justify-center space-x-2 text-purple-700 mb-2">
-                                <Palette className="h-5 w-5" />
-                                <span className="text-sm font-semibold">Inference Steps</span>
-                              </div>
-                              <div className="text-2xl font-bold text-purple-800 font-mono">
-                                {completedSteps} / {totalSteps}
-                              </div>
-                              <div className="text-sm text-purple-600 font-medium">
-                                {completedSteps > 0 ? 'Painting in progress...' : 'Starting to paint...'}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
                     </div>
 
                     {/* Enhanced Phase Journey */}
