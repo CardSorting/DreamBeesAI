@@ -942,8 +942,8 @@ export default function GeneratePage() {
                         </div>
                       </div>
 
-                      {/* User Prompt Display */}
-                      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-500">
+                      {/* User Prompt and Settings Display */}
+                      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-500 space-y-2">
                         <div className="bg-white/70 rounded-lg p-3 border border-indigo-100">
                           <div className="flex items-center justify-center space-x-2 text-indigo-700 mb-2">
                             <Sparkles className="h-4 w-4" />
@@ -953,6 +953,40 @@ export default function GeneratePage() {
                             {formData.prompt}
                           </p>
                         </div>
+                        
+                        {/* Model and Settings Info */}
+                        {selectedModel && (
+                          <div className="bg-white/70 rounded-lg p-2 border border-gray-200">
+                            <div className="flex items-center justify-center space-x-2 text-gray-700 mb-2">
+                              <Brain className="h-3 w-3" />
+                              <span className="text-xs font-semibold">Settings</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-1 text-xs">
+                              <div className="bg-white/50 rounded px-2 py-1">
+                                <div className="font-semibold text-gray-600 text-[10px]">Model</div>
+                                <div className="font-bold text-gray-800 truncate text-[10px]">{selectedModel.name}</div>
+                              </div>
+                              <div className="bg-white/50 rounded px-2 py-1">
+                                <div className="font-semibold text-gray-600 text-[10px]">Steps</div>
+                                <div className="font-bold text-gray-800 text-[10px]">{formData.num_inference_steps}</div>
+                              </div>
+                              <div className="bg-white/50 rounded px-2 py-1">
+                                <div className="font-semibold text-gray-600 text-[10px]">Size</div>
+                                <div className="font-bold text-gray-800 text-[10px]">{formData.width}×{formData.height}</div>
+                              </div>
+                              <div className="bg-white/50 rounded px-2 py-1">
+                                <div className="font-semibold text-gray-600 text-[10px]">CFG</div>
+                                <div className="font-bold text-gray-800 text-[10px]">{formData.guidance_scale}</div>
+                              </div>
+                            </div>
+                            {selectedLoRA && (
+                              <div className="mt-2 bg-white/50 rounded px-2 py-1">
+                                <div className="font-semibold text-gray-600 text-[10px]">LoRA</div>
+                                <div className="font-bold text-gray-800 text-[10px]">{selectedLoRA.name} ({formData.additional_lora_scale})</div>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
