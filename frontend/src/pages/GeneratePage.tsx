@@ -900,7 +900,7 @@ export default function GeneratePage() {
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : submittedTasks.length === 0 ? (
               <div className="card">
                 <div className="card-body">
                   <div className="aspect-square bg-gray-100 rounded-lg flex items-center justify-center">
@@ -911,7 +911,7 @@ export default function GeneratePage() {
                   </div>
                 </div>
               </div>
-            )}
+            ) : null}
 
             {/* Queue Status Section */}
             {(queueStats || currentTaskId) && (
