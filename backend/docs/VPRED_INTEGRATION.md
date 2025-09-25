@@ -2,7 +2,7 @@
 
 ## Overview
 
-The DreamFast production pipeline has been updated to support V-prediction (V-pred) diffusion models, specifically the DreamVisor.safetensors model. V-pred models use velocity prediction instead of noise prediction, offering improved image quality and stability.
+The DreamBeesArt production pipeline has been updated to support V-prediction (V-pred) diffusion models, specifically the DreamVisor.safetensors model. V-pred models use velocity prediction instead of noise prediction, offering improved image quality and stability.
 
 ## Features Added
 

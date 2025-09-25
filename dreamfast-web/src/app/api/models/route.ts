@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { Session } from 'next-auth';
-import { dreamfastAPI } from '@/lib/api/dreamfast';
+import { dreambeesartAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { models } from '@/lib/db/schema';
 
@@ -30,7 +30,7 @@ export async function GET() {
     }
 
     // Get models from external API
-    const apiModels = await dreamfastAPI.getModels();
+    const apiModels = await dreambeesartAPI.getModels();
 
     if (!apiModels.success) {
       // Fallback to cached models in database

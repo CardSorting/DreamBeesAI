@@ -1,4 +1,4 @@
-# DreamFast Web - Next.js Fullstack Application
+# DreamBeesArt Web - Next.js Fullstack Application
 
 A modern, fullstack Next.js application that provides a web interface for AI image generation using external FastAPI inference services.
 
@@ -6,7 +6,7 @@ A modern, fullstack Next.js application that provides a web interface for AI ima
 
 - 🔐 **Authentication**: NextAuth.js with multiple providers (Google, GitHub, Email)
 - 🗄️ **Database**: Drizzle ORM with SQLite for user data and generation history
-- 🎨 **Image Generation**: Integration with external DreamFast FastAPI backend
+- 🎨 **Image Generation**: Integration with external DreamBeesArt FastAPI backend
 - 📱 **Responsive UI**: Modern, mobile-first design with Tailwind CSS
 - ⚡ **Real-time Updates**: Live progress tracking and queue management
 - 🖼️ **Gallery**: User gallery with generation history and metadata
@@ -20,7 +20,7 @@ A modern, fullstack Next.js application that provides a web interface for AI ima
 - **Database**: SQLite with Drizzle ORM
 - **Authentication**: NextAuth.js
 - **UI Components**: Custom components with Framer Motion
-- **External API**: Integration with DreamFast FastAPI backend
+- **External API**: Integration with DreamBeesArt FastAPI backend
 
 ## Getting Started
 
@@ -28,13 +28,13 @@ A modern, fullstack Next.js application that provides a web interface for AI ima
 
 - Node.js 18+ 
 - npm or yarn
-- External DreamFast FastAPI backend running
+- External DreamBeesArt FastAPI backend running
 
 ### Installation
 
 1. **Clone and setup**:
    ```bash
-   cd dreamfast-web
+   cd dreambeesart-web
    npm install
    ```
 
@@ -47,15 +47,15 @@ A modern, fullstack Next.js application that provides a web interface for AI ima
 3. **Configure Environment Variables**:
    ```env
    # Database
-   DATABASE_URL="file:./dreamfast.db"
+   DATABASE_URL="file:./dreambeesart.db"
 
    # NextAuth
    NEXTAUTH_URL="http://localhost:3000"
    NEXTAUTH_SECRET="your-secret-key-change-in-production"
 
-   # External DreamFast API
-   DREAMFAST_API_URL="https://your-dreamfast-instance.com"
-   DREAMFAST_API_KEY=""
+   # External DreamBeesArt API
+   DREAMBEESART_API_URL="https://your-dreambeesart-instance.com"
+   DREAMBEESART_API_KEY=""
 
    # OAuth Providers (optional)
    GOOGLE_CLIENT_ID=""
@@ -111,7 +111,7 @@ src/
 
 ## API Integration
 
-The application integrates with an external DreamFast FastAPI backend for image generation. The integration includes:
+The application integrates with an external DreamBeesArt FastAPI backend for image generation. The integration includes:
 
 - **Model Management**: Fetch available models and LoRA models
 - **Image Generation**: Submit generation tasks and track progress
@@ -169,8 +169,8 @@ The application can be deployed to any platform supporting Next.js:
 | `DATABASE_URL` | Database connection string | Yes |
 | `NEXTAUTH_URL` | Application URL | Yes |
 | `NEXTAUTH_SECRET` | NextAuth secret key | Yes |
-| `DREAMFAST_API_URL` | External API URL | Yes |
-| `DREAMFAST_API_KEY` | API key (if required) | No |
+| `DREAMBEESART_API_URL` | External API URL | Yes |
+| `DREAMBEESART_API_KEY` | API key (if required) | No |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID | No |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth secret | No |
 | `GITHUB_ID` | GitHub OAuth app ID | No |
@@ -220,8 +220,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 For support and questions:
 
 - Create an issue in the repository
-- Check the [documentation](https://docs.dreamfast.ai)
-- Join our [Discord community](https://discord.gg/dreamfast)
+- Check the [documentation](https://docs.dreambeesart.ai)
+- Join our [Discord community](https://discord.gg/dreambeesart)
 
 ## Acknowledgments
 

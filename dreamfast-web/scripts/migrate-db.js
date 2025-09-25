@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Database Migration Script for DreamFast Web
+ * Database Migration Script for DreamBeesArt Web
  * 
  * This script helps migrate the database schema to include API keys support.
  * Run this script after pulling the latest changes that include API key functionality.
@@ -11,12 +11,12 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-console.log('🚀 DreamFast Database Migration');
+console.log('🚀 DreamBeesArt Database Migration');
 console.log('==============================\n');
 
 // Check if we're in the right directory
 if (!fs.existsSync('package.json')) {
-  console.error('❌ Please run this script from the dreamfast-web directory');
+  console.error('❌ Please run this script from the dreambeesart-web directory');
   process.exit(1);
 }
 

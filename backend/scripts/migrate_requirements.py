@@ -99,7 +99,7 @@ class RequirementsMigrator:
             # Check if it's already the new format
             with open(self.project_root / "requirements.txt", 'r') as f:
                 content = f.read()
-                if "DreamFast Production Pipeline - Main Requirements" not in content:
+                if "DreamBeesArt Production Pipeline - Main Requirements" not in content:
                     # It's the old format, back it up
                     backup_path = self.project_root / "requirements_old.txt"
                     if not backup_path.exists():

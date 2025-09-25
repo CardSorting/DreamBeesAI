@@ -3,10 +3,10 @@
  * =========================
  * 
  * This service handles session persistence and user preferences
- * for the DreamFast frontend application.
+ * for the DreamBeesArt frontend application.
  */
 
-import DreamFastAPI from './api'
+import DreamBeesArtAPI from './api'
 
 export interface SessionData {
   sessionId: string
@@ -54,8 +54,8 @@ class SessionManager {
   private isInitialized = false
 
   // Session storage keys
-  private readonly SESSION_ID_KEY = 'dreamfast_session_id'
-  private readonly PREFERENCES_KEY = 'dreamfast_preferences'
+  private readonly SESSION_ID_KEY = 'dreambeesart_session_id'
+  private readonly PREFERENCES_KEY = 'dreambeesart_preferences'
 
   // Default preferences
   private readonly DEFAULT_PREFERENCES: UserPreferences = {
@@ -83,7 +83,7 @@ class SessionManager {
       
         if (storedSessionId) {
         // Validate existing session
-        const sessionResponse = await DreamFastAPI.getSession(storedSessionId)
+        const sessionResponse = await DreamBeesArtAPI.getSession(storedSessionId)
         if (sessionResponse.success) {
           this.sessionId = storedSessionId
           this.sessionData = {
@@ -126,7 +126,7 @@ class SessionManager {
    */
   private async createNewSession(): Promise<void> {
     try {
-      const response = await DreamFastAPI.createSession()
+      const response = await DreamBeesArtAPI.createSession()
       if (response.success) {
         this.sessionId = response.session_id
         this.sessionData = {
@@ -177,7 +177,7 @@ class SessionManager {
       }
 
       for (const [key, value] of Object.entries(preferenceMap)) {
-        await DreamFastAPI.setPreference(this.sessionId, key, value)
+        await DreamBeesArtAPI.setPreference(this.sessionId, key, value)
       }
 
       console.log('✅ Initialized default preferences')
@@ -193,7 +193,7 @@ class SessionManager {
     if (!this.sessionId) return
 
     try {
-      const response = await DreamFastAPI.getPreferences(this.sessionId)
+      const response = await DreamBeesArtAPI.getPreferences(this.sessionId)
       if (response.success && response.preferences) {
         this.preferences = this.parsePreferences(response.preferences)
         
@@ -216,7 +216,7 @@ class SessionManager {
     if (!this.sessionId || !this.sessionData) return
 
     try {
-      const response = await DreamFastAPI.getSessionHistory(this.sessionId, 50)
+      const response = await DreamBeesArtAPI.getSessionHistory(this.sessionId, 50)
       if (response.success && response.history) {
         this.sessionData.history = response.history
         console.log(`✅ Loaded ${response.history.length} history records`)
@@ -295,7 +295,7 @@ class SessionManager {
       const backendValue = value.toString()
 
       // Update on backend
-      const response = await DreamFastAPI.setPreference(this.sessionId, backendKey, backendValue)
+      const response = await DreamBeesArtAPI.setPreference(this.sessionId, backendKey, backendValue)
       
       if (response.success) {
         // Update localStorage
@@ -326,7 +326,7 @@ class SessionManager {
     if (!this.sessionId || !this.sessionData) return false
 
     try {
-      const response = await DreamFastAPI.updateSession(this.sessionId, userData)
+      const response = await DreamBeesArtAPI.updateSession(this.sessionId, userData)
       if (response.success) {
         this.sessionData.userData = userData
         console.log('✅ Updated session user data')
@@ -354,7 +354,7 @@ class SessionManager {
   async clearSession(): Promise<void> {
     if (this.sessionId) {
       try {
-        await DreamFastAPI.deleteSession(this.sessionId)
+        await DreamBeesArtAPI.deleteSession(this.sessionId)
       } catch (error) {
         console.error('❌ Failed to delete session on server:', error)
       }

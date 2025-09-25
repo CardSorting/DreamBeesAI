@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-FastAPI Backend for DreamFast Diffusion Pipeline
+FastAPI Backend for DreamBeesArt Diffusion Pipeline
 ===============================================
 
 A comprehensive FastAPI backend that provides REST API endpoints for:
@@ -89,7 +89,7 @@ logger = logging.getLogger(__name__)
 
 # FastAPI app initialization
 app = FastAPI(
-    title="DreamFast Diffusion API",
+    title="DreamBeesArt Diffusion API",
     description="High-performance Stable Diffusion API with model switching and image enhancement",
     version="1.0.0",
     docs_url="/docs",
@@ -160,7 +160,7 @@ async def periodic_cleanup():
 # OpenAI-style Pydantic models for request/response validation
 class ImageGenerationRequest(BaseModel):
     """OpenAI-style request model for image generation."""
-    model: str = Field(..., description="The model to use for image generation", example="dreamfast-sdxl-1.0")
+    model: str = Field(..., description="The model to use for image generation", example="dreambeesart-sdxl-1.0")
     prompt: str = Field(..., description="A text description of the desired image(s)", min_length=1, max_length=4000)
     n: int = Field(1, description="The number of images to generate", ge=1, le=10)
     size: str = Field("1024x1024", description="The size of the generated images", pattern="^(256x256|512x512|1024x1024|1024x1792|1792x1024)$")
@@ -169,7 +169,7 @@ class ImageGenerationRequest(BaseModel):
     style: Optional[str] = Field(None, description="The style of the generated images", pattern="^(vivid|natural)$")
     user: Optional[str] = Field(None, description="A unique identifier representing your end-user", max_length=100)
     
-    # DreamFast-specific parameters (extended from OpenAI format)
+    # DreamBeesArt-specific parameters (extended from OpenAI format)
     negative_prompt: Optional[str] = Field(None, description="Negative prompt to avoid certain elements", max_length=1000)
     num_inference_steps: int = Field(20, description="Number of inference steps", ge=1, le=100)
     guidance_scale: float = Field(7.0, description="CFG guidance scale", ge=1.0, le=20.0)
@@ -220,12 +220,12 @@ class ImageData(BaseModel):
     b64_json: Optional[str] = Field(None, description="The base64-encoded JSON of the generated image")
     revised_prompt: Optional[str] = Field(None, description="The prompt that was used to generate the image, if there was a revision to the prompt")
 
-class DreamFastImageGenerationResponse(BaseModel):
-    """Extended response model with DreamFast-specific metadata."""
+class DreamBeesArtImageGenerationResponse(BaseModel):
+    """Extended response model with DreamBeesArt-specific metadata."""
     created: int = Field(..., description="The Unix timestamp of when the image was created")
     data: List[ImageData] = Field(..., description="List of generated images")
     usage: Optional[Dict[str, Any]] = Field(None, description="Usage statistics")
-    metadata: Optional[Dict[str, Any]] = Field(None, description="DreamFast-specific generation metadata")
+    metadata: Optional[Dict[str, Any]] = Field(None, description="DreamBeesArt-specific generation metadata")
 
 class ModelInfo(BaseModel):
     """Model information model."""
@@ -386,7 +386,7 @@ async def verify_api_key(authorization: Optional[str] = Header(None)) -> bool:
             return True
         
         # Fallback to environment variable (for admin keys)
-        expected_api_key = os.getenv("DREAMFAST_API_KEY")
+        expected_api_key = os.getenv("DREAMBEESART_API_KEY")
         if expected_api_key and token == expected_api_key:
             logger.debug("✅ API key validated from environment")
             return True
@@ -460,7 +460,7 @@ async def save_generation_to_session(
         image_path = None
         if image_data:
             timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
-            filename = f"dreamfast-{timestamp}.png"
+            filename = f"dreambeesart-{timestamp}.png"
             image_path = f"/public/generated/{filename}"
         
         # Auto-save image to gallery FIRST (before saving to database) - skip for API-only requests
@@ -517,7 +517,7 @@ async def save_generation_to_session(
 async def root():
     """Root endpoint with API information."""
     return {
-        "message": "DreamFast Diffusion API",
+        "message": "DreamBeesArt Diffusion API",
         "version": "1.0.0",
         "docs": "/docs",
         "redoc": "/redoc",
@@ -832,7 +832,7 @@ async def delete_model(model_name: str):
         raise HTTPException(status_code=500, detail=f"Failed to delete model: {str(e)}")
 
 # OpenAI-style API endpoints
-@app.post("/v1/images/generations", response_model=DreamFastImageGenerationResponse)
+@app.post("/v1/images/generations", response_model=DreamBeesArtImageGenerationResponse)
 async def create_image_generation(
     request: ImageGenerationRequest,
     session_id: str = Depends(get_current_session)
@@ -908,7 +908,7 @@ async def create_image_generation(
                     "task_id": task_id
                 }
                 
-                response = DreamFastImageGenerationResponse(
+                response = DreamBeesArtImageGenerationResponse(
                     created=created_timestamp,
                     data=image_data_list,
                     usage=usage_stats,
@@ -1829,7 +1829,7 @@ async def general_exception_handler(request, exc):
 @app.on_event("startup")
 async def startup_event():
     """Initialize the pipeline and database on startup."""
-    logger.info("🚀 Starting DreamFast Diffusion API")
+    logger.info("🚀 Starting DreamBeesArt Diffusion API")
     
     # Initialize database
     try:
@@ -1880,7 +1880,7 @@ async def startup_event():
 @app.on_event("shutdown")
 async def shutdown_event():
     """Clean up resources on shutdown."""
-    logger.info("🛑 Shutting down DreamFast Diffusion API")
+    logger.info("🛑 Shutting down DreamBeesArt Diffusion API")
     
     # Clean up pipeline
     global pipeline_instance
@@ -1918,7 +1918,7 @@ async def shutdown_event():
 if __name__ == "__main__":
     import argparse
     
-    parser = argparse.ArgumentParser(description="DreamFast Diffusion FastAPI Backend")
+    parser = argparse.ArgumentParser(description="DreamBeesArt Diffusion FastAPI Backend")
     parser.add_argument("--host", default="0.0.0.0", help="Host to bind to")
     parser.add_argument("--port", type=int, default=8000, help="Port to bind to")
     parser.add_argument("--workers", type=int, default=1, help="Number of worker processes")

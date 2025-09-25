@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Port Cleanup Script for DreamFast
+Port Cleanup Script for DreamBeesArt
 =================================
 
 This script helps clean up any processes that might be using the ports
-needed by DreamFast (8000 for backend, 3000 for frontend).
+needed by DreamBeesArt (8000 for backend, 3000 for frontend).
 """
 
 import subprocess
@@ -59,7 +59,7 @@ def kill_processes_on_ports(ports, force=False):
 def main():
     import argparse
     
-    parser = argparse.ArgumentParser(description='Clean up ports for DreamFast')
+    parser = argparse.ArgumentParser(description='Clean up ports for DreamBeesArt')
     parser.add_argument('--ports', nargs='+', type=int, default=[8000, 3000, 8001],
                        help='Ports to check and clean up (default: 8000 3000 8001)')
     parser.add_argument('--force', action='store_true',
@@ -69,7 +69,7 @@ def main():
     
     args = parser.parse_args()
     
-    print("🧹 DreamFast Port Cleanup")
+    print("🧹 DreamBeesArt Port Cleanup")
     print("=" * 30)
     
     # Kill processes on specified ports

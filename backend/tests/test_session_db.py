@@ -26,7 +26,7 @@ from session_manager import session_manager
 
 async def test_database():
     """Test database functionality."""
-    print("🧪 Testing DreamFast Session Database")
+    print("🧪 Testing DreamBeesArt Session Database")
     print("=" * 50)
     
     try:

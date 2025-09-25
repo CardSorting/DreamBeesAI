@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { Session } from 'next-auth';
-import { dreamfastAPI } from '@/lib/api/dreamfast';
+import { dreambeesartAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { generations } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     }).returning();
 
     // Submit task to external API
-    const taskResponse = await dreamfastAPI.submitGenerationTask({
+    const taskResponse = await dreambeesartAPI.submitGenerationTask({
       ...validatedData,
       user: session.user.id,
     });

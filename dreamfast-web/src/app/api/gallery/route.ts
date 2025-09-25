@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { Session } from 'next-auth';
-import { dreamfastAPI } from '@/lib/api/dreamfast';
+import { dreambeesartAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { generations } from '@/lib/db/schema';
 import { eq, desc } from 'drizzle-orm';
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
     // Also try to get gallery images from external API (if available)
     let externalImages: string[] = [];
     try {
-      const galleryResponse = await dreamfastAPI.getGalleryImages();
+      const galleryResponse = await dreambeesartAPI.getGalleryImages();
       if (galleryResponse.success && galleryResponse.images) {
         externalImages = galleryResponse.images;
       }
@@ -116,7 +116,7 @@ export async function DELETE(request: NextRequest) {
       try {
         const filename = gen.imagePath.split('/').pop();
         if (filename) {
-          await dreamfastAPI.deleteImage(filename);
+          await dreambeesartAPI.deleteImage(filename);
         }
       } catch (error) {
         console.warn('Failed to delete from external API:', error);

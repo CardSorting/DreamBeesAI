@@ -1,13 +1,13 @@
-# DreamFast React Frontend
+# DreamBeesArt React Frontend
 
-A modern, responsive React TypeScript frontend for the DreamFast Diffusion API, built with Vite and styled with Tailwind CSS.
+A modern, responsive React TypeScript frontend for the DreamBeesArt Diffusion API, built with Vite and styled with Tailwind CSS.
 
 ## 🚀 Quick Start
 
 ### Prerequisites
 - **Node.js 18+** - [Download here](https://nodejs.org/)
 - **npm** (comes with Node.js)
-- **DreamFast API Backend** running on port 8000
+- **DreamBeesArt API Backend** running on port 8000
 
 ### Installation & Setup
 
@@ -155,7 +155,7 @@ server: {
 Create `.env` in the frontend directory:
 ```env
 VITE_API_BASE_URL=http://localhost:8000
-VITE_APP_NAME=DreamFast
+VITE_APP_NAME=DreamBeesArt
 VITE_APP_VERSION=1.0.0
 ```
 
@@ -374,7 +374,7 @@ npm run build
 ### Error Handling
 ```typescript
 try {
-  const result = await DreamFastAPI.generateImage(request)
+  const result = await DreamBeesArtAPI.generateImage(request)
   // Handle success
 } catch (error) {
   // Handle error

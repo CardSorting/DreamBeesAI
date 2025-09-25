@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { Session } from 'next-auth';
-import { dreamfastAPI } from '@/lib/api/dreamfast';
+import { dreambeesartAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { loraModels } from '@/lib/db/schema';
 
@@ -28,7 +28,7 @@ export async function GET() {
     }
 
     // Get LoRA models from external API
-    const apiLoRAModels = await dreamfastAPI.getLoRAModels();
+    const apiLoRAModels = await dreambeesartAPI.getLoRAModels();
 
     if (!apiLoRAModels.success) {
       // Fallback to cached models in database

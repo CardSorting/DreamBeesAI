@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Session Manager for DreamFast
+Session Manager for DreamBeesArt
 ============================
 
 This module provides session management functionality including:

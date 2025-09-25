@@ -1,18 +1,18 @@
-# DreamFast API Documentation
+# DreamBeesArt API Documentation
 
-DreamFast provides a high-performance, OpenAI-compatible API for image generation using state-of-the-art Stable Diffusion models. Our API follows OpenAI's design patterns and can be used as a drop-in replacement for OpenAI's image generation API.
+DreamBeesArt provides a high-performance, OpenAI-compatible API for image generation using state-of-the-art Stable Diffusion models. Our API follows OpenAI's design patterns and can be used as a drop-in replacement for OpenAI's image generation API.
 
-**Note**: DreamFast now uses only OpenAI-compatible endpoints. All legacy endpoints have been removed for a cleaner, more consistent API experience.
+**Note**: DreamBeesArt now uses only OpenAI-compatible endpoints. All legacy endpoints have been removed for a cleaner, more consistent API experience.
 
 ## 🚀 Quick Start
 
 ### Basic Image Generation
 
 ```bash
-curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \
+curl -X POST "https://your-dreambeesart-instance.com/v1/images/generations" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "dreamfast-sdxl-1.0",
+    "model": "dreambeesart-sdxl-1.0",
     "prompt": "A beautiful sunset over mountains",
     "size": "1024x1024"
   }'
@@ -25,7 +25,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \
   "created": 1704067200,
   "data": [
     {
-      "url": "https://your-dreamfast-instance.com/public/generated/image.png",
+      "url": "https://your-dreambeesart-instance.com/public/generated/image.png",
       "revised_prompt": "A beautiful sunset over mountains with enhanced colors"
     }
   ],
@@ -42,14 +42,14 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \
 ### Base URL
 
 ```
-https://your-dreamfast-instance.com
+https://your-dreambeesart-instance.com
 ```
 
 ### Authentication
 
-DreamFast API uses session-based authentication. Each request is automatically associated with a session, and you can optionally provide a user identifier for tracking purposes.
+DreamBeesArt API uses session-based authentication. Each request is automatically associated with a session, and you can optionally provide a user identifier for tracking purposes.
 
-**Note**: Currently, DreamFast API doesn't require API keys for authentication. All requests are handled through session management.
+**Note**: Currently, DreamBeesArt API doesn't require API keys for authentication. All requests are handled through session management.
 
 ### Endpoints
 
@@ -95,7 +95,7 @@ Creates an image given a prompt.
 - `vivid` - More dramatic and vibrant images
 - `natural` - More natural and realistic images
 
-##### DreamFast-Specific Parameters
+##### DreamBeesArt-Specific Parameters
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -112,17 +112,17 @@ Creates an image given a prompt.
 
 | Model | Description | Recommended Sizes |
 |-------|-------------|-------------------|
-| `dreamfast-sdxl-1.0` | High-quality general purpose | 1024x1024, 1024x1792, 1792x1024 |
-| `dreamfast-sdxl-anime` | Anime/manga style | 1024x1024 |
-| `dreamfast-sdxl-realistic` | Photorealistic | 1024x1024 |
+| `dreambeesart-sdxl-1.0` | High-quality general purpose | 1024x1024, 1024x1792, 1792x1024 |
+| `dreambeesart-sdxl-anime` | Anime/manga style | 1024x1024 |
+| `dreambeesart-sdxl-realistic` | Photorealistic | 1024x1024 |
 
 ### SD1.5 Models
 
 | Model | Description | Recommended Sizes |
 |-------|-------------|-------------------|
-| `dreamfast-sd15-1.0` | Fast general purpose | 512x512, 256x256 |
-| `dreamfast-sd15-anime` | Anime style | 512x512 |
-| `dreamfast-sd15-realistic` | Realistic portraits | 512x512 |
+| `dreambeesart-sd15-1.0` | Fast general purpose | 512x512, 256x256 |
+| `dreambeesart-sd15-anime` | Anime style | 512x512 |
+| `dreambeesart-sd15-realistic` | Realistic portraits | 512x512 |
 
 ## 💻 Code Examples
 
@@ -132,10 +132,10 @@ Creates an image given a prompt.
 import requests
 
 response = requests.post(
-    'https://your-dreamfast-instance.com/v1/images/generations',
+    'https://your-dreambeesart-instance.com/v1/images/generations',
     headers={'Content-Type': 'application/json'},
     json={
-        'model': 'dreamfast-sdxl-1.0',
+        'model': 'dreambeesart-sdxl-1.0',
         'prompt': 'A majestic dragon flying over a medieval castle',
         'n': 1,
         'size': '1024x1024',
@@ -151,13 +151,13 @@ print(data['data'][0]['url'])
 ### JavaScript
 
 ```javascript
-const response = await fetch('https://your-dreamfast-instance.com/v1/images/generations', {
+const response = await fetch('https://your-dreambeesart-instance.com/v1/images/generations', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
   },
   body: JSON.stringify({
-    model: 'dreamfast-sdxl-1.0',
+    model: 'dreambeesart-sdxl-1.0',
     prompt: 'A majestic dragon flying over a medieval castle',
     n: 1,
     size: '1024x1024',
@@ -173,10 +173,10 @@ console.log(data.data[0].url);
 ### cURL
 
 ```bash
-curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \
+curl -X POST "https://your-dreambeesart-instance.com/v1/images/generations" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "dreamfast-sdxl-1.0",
+    "model": "dreambeesart-sdxl-1.0",
     "prompt": "A majestic dragon flying over a medieval castle",
     "n": 1,
     "size": "1024x1024",
@@ -187,7 +187,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \
 
 ## ⚠️ Error Handling
 
-DreamFast API uses standard HTTP status codes and returns errors in OpenAI-compatible format.
+DreamBeesArt API uses standard HTTP status codes and returns errors in OpenAI-compatible format.
 
 ### Error Response Format
 
@@ -214,7 +214,7 @@ DreamFast API uses standard HTTP status codes and returns errors in OpenAI-compa
 
 ## 🚦 Rate Limits
 
-DreamFast API implements rate limiting to ensure fair usage and system stability.
+DreamBeesArt API implements rate limiting to ensure fair usage and system stability.
 
 ### Current Limits
 
@@ -239,10 +239,10 @@ X-RateLimit-Reset: 1704070800
 
 ```python
 response = requests.post(
-    'https://your-dreamfast-instance.com/v1/images/generations',
+    'https://your-dreambeesart-instance.com/v1/images/generations',
     headers={'Content-Type': 'application/json'},
     json={
-        'model': 'dreamfast-sdxl-1.0',
+        'model': 'dreambeesart-sdxl-1.0',
         'prompt': 'A beautiful landscape',
         'negative_prompt': 'blurry, low quality, distorted',
         'num_inference_steps': 30,
@@ -273,9 +273,9 @@ async def generate_multiple_images():
         tasks = []
         for prompt in prompts:
             task = session.post(
-                'https://your-dreamfast-instance.com/v1/images/generations',
+                'https://your-dreambeesart-instance.com/v1/images/generations',
                 json={
-                    'model': 'dreamfast-sdxl-1.0',
+                    'model': 'dreambeesart-sdxl-1.0',
                     'prompt': prompt,
                     'size': '1024x1024'
                 }
@@ -292,7 +292,7 @@ asyncio.run(generate_multiple_images())
 
 ## 📊 Response Metadata
 
-DreamFast API includes additional metadata in responses:
+DreamBeesArt API includes additional metadata in responses:
 
 ```json
 {
@@ -304,7 +304,7 @@ DreamFast API includes additional metadata in responses:
     "total_time": 23.7,
     "memory_usage_mb": 2048.5,
     "seed_used": 42,
-    "model_used": "dreamfast-sdxl-1.0",
+    "model_used": "dreambeesart-sdxl-1.0",
     "task_id": "task-12345"
   }
 }
@@ -328,7 +328,7 @@ python openai_compatible_examples.py
 # Test basic functionality
 curl -X POST "http://localhost:8000/v1/images/generations" \
   -H "Content-Type: application/json" \
-  -d '{"model": "dreamfast-sdxl-1.0", "prompt": "test image"}'
+  -d '{"model": "dreambeesart-sdxl-1.0", "prompt": "test image"}'
 
 # Check API health
 curl http://localhost:8000/health
@@ -374,4 +374,4 @@ If you encounter any issues or have questions:
 
 ---
 
-**DreamFast API** - High-performance image generation with OpenAI compatibility
+**DreamBeesArt API** - High-performance image generation with OpenAI compatibility

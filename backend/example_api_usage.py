@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-DreamFast FastAPI Backend - Example Usage
+DreamBeesArt FastAPI Backend - Example Usage
 =========================================
 
-This script demonstrates how to use the DreamFast Diffusion FastAPI backend.
+This script demonstrates how to use the DreamBeesArt Diffusion FastAPI backend.
 It includes examples for all major endpoints and features.
 """
 
@@ -21,8 +21,8 @@ import asyncio
 API_BASE_URL = "http://localhost:8000"
 TIMEOUT = 300  # 5 minutes timeout for image generation
 
-class DreamFastAPIClient:
-    """Client for interacting with the DreamFast API."""
+class DreamBeesArtAPIClient:
+    """Client for interacting with the DreamBeesArt API."""
     
     def __init__(self, base_url: str = API_BASE_URL):
         self.base_url = base_url
@@ -107,7 +107,7 @@ async def example_basic_generation():
     print("\n🎨 Example 1: Basic Image Generation")
     print("=" * 50)
     
-    async with DreamFastAPIClient() as client:
+    async with DreamBeesArtAPIClient() as client:
         # Generate a simple image
         result = await client.generate_image(
             prompt="a beautiful landscape with mountains and a lake, digital art",
@@ -134,7 +134,7 @@ async def example_model_switching():
     print("\n🔄 Example 2: Model Management")
     print("=" * 50)
     
-    async with DreamFastAPIClient() as client:
+    async with DreamBeesArtAPIClient() as client:
         # List available models
         models = await client.list_models()
         print(f"📦 Available models: {list(models['models'].keys())}")
@@ -161,7 +161,7 @@ async def example_advanced_generation():
     print("\n⚙️  Example 3: Advanced Generation")
     print("=" * 50)
     
-    async with DreamFastAPIClient() as client:
+    async with DreamBeesArtAPIClient() as client:
         # Generate with custom parameters
         result = await client.generate_image(
             prompt="a cyberpunk cityscape at night, neon lights, futuristic buildings, digital art",
@@ -202,7 +202,7 @@ async def example_image_enhancement():
     print("\n✨ Example 4: Image Enhancement")
     print("=" * 50)
     
-    async with DreamFastAPIClient() as client:
+    async with DreamBeesArtAPIClient() as client:
         # First generate a small image
         result = await client.generate_image(
             prompt="a cute cat, simple drawing",
@@ -241,7 +241,7 @@ async def example_system_monitoring():
     print("\n📊 Example 5: System Monitoring")
     print("=" * 50)
     
-    async with DreamFastAPIClient() as client:
+    async with DreamBeesArtAPIClient() as client:
         # Health check
         health = await client.health_check()
         print(f"🏥 Health status: {health['status']}")
@@ -263,7 +263,7 @@ async def example_error_handling():
     print("\n🚨 Example 6: Error Handling")
     print("=" * 50)
     
-    async with DreamFastAPIClient() as client:
+    async with DreamBeesArtAPIClient() as client:
         # Try to generate with invalid parameters
         try:
             result = await client.generate_image(
@@ -286,12 +286,12 @@ async def example_error_handling():
 
 async def main():
     """Run all examples."""
-    print("🚀 DreamFast FastAPI Backend - Example Usage")
+    print("🚀 DreamBeesArt FastAPI Backend - Example Usage")
     print("=" * 60)
     
     # Check if server is running
     try:
-        async with DreamFastAPIClient() as client:
+        async with DreamBeesArtAPIClient() as client:
             await client.health_check()
             print("✅ Server is running and healthy!")
     except Exception as e:

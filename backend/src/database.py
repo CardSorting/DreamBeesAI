@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Database Configuration and Schema for DreamFast
+Database Configuration and Schema for DreamBeesArt
 ==============================================
 
 This module provides:
@@ -26,7 +26,7 @@ import aiosqlite
 logger = logging.getLogger(__name__)
 
 # Database configuration
-DATABASE_PATH = Path(__file__).parent / "dreamfast.db"
+DATABASE_PATH = Path(__file__).parent / "dreambeesart.db"
 DATABASE_URL = f"sqlite+aiosqlite:///{DATABASE_PATH}"
 
 # SQLAlchemy Base

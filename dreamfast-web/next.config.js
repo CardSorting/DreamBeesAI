@@ -14,7 +14,7 @@ const nextConfig = {
       },
       {
         protocol: 'https',
-        hostname: 'your-dreamfast-instance.com',
+        hostname: 'your-dreambeesart-instance.com',
       },
     ],
   },

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test script for DreamFast FastAPI Backend
+Test script for DreamBeesArt FastAPI Backend
 =========================================
 
 This script tests the FastAPI backend functionality without requiring
@@ -189,7 +189,7 @@ async def test_cleanup(pipeline):
 
 async def main():
     """Run all tests."""
-    print("🧪 DreamFast FastAPI Backend - Test Suite")
+    print("🧪 DreamBeesArt FastAPI Backend - Test Suite")
     print("=" * 50)
     
     tests_passed = 0

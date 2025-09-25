@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { Session } from 'next-auth';
-import { dreamfastAPI } from '@/lib/api/dreamfast';
+import { dreambeesartAPI } from '@/lib/api/dreamfast';
 import { db } from '@/lib/db';
 import { generations } from '@/lib/db/schema';
 import { eq } from 'drizzle-orm';
@@ -21,7 +21,7 @@ export async function GET(
     const { taskId } = await context.params;
 
     // Get task status from external API
-    const taskStatus = await dreamfastAPI.getTaskStatus(taskId);
+    const taskStatus = await dreambeesartAPI.getTaskStatus(taskId);
 
     // Find the generation record in our database
     const generationRecords = await db.select()

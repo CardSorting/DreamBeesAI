@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Simple Task Executor for DreamFast
+Simple Task Executor for DreamBeesArt
 =================================
 
 A simple task execution system that bypasses Celery complexity.

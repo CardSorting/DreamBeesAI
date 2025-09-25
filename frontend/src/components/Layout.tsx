@@ -12,7 +12,7 @@ import {
   Image as ImageIcon,
   BookOpen,
 } from 'lucide-react'
-import { DreamFastAPI } from '../services/api'
+import { DreamBeesArtAPI } from '../services/api'
 import { SystemStatus } from '../types/api'
 import toast from 'react-hot-toast'
 
@@ -37,14 +37,14 @@ export default function Layout({ children }: LayoutProps) {
   useEffect(() => {
     const checkStatus = async () => {
       try {
-        const status = await DreamFastAPI.getStatus()
+        const status = await DreamBeesArtAPI.getStatus()
         setSystemStatus(status)
         setIsOnline(true)
       } catch (error) {
         console.error('Failed to check system status:', error)
         setIsOnline(false)
         if (systemStatus) {
-          toast.error('Lost connection to DreamFast API')
+          toast.error('Lost connection to DreamBeesArt API')
         }
       }
     }
@@ -85,7 +85,7 @@ export default function Layout({ children }: LayoutProps) {
         <div className="fixed inset-0 bg-gray-600 bg-opacity-75" onClick={() => setSidebarOpen(false)} />
         <div className="fixed inset-y-0 left-0 flex w-64 flex-col bg-white shadow-xl">
           <div className="flex h-16 items-center justify-between px-4">
-            <h1 className="text-xl font-bold text-gradient">DreamFast</h1>
+            <h1 className="text-xl font-bold text-gradient">DreamBeesArt</h1>
             <button
               onClick={() => setSidebarOpen(false)}
               className="text-gray-400 hover:text-gray-600"
@@ -121,7 +121,7 @@ export default function Layout({ children }: LayoutProps) {
         <div className="flex flex-col flex-grow bg-white border-r border-gray-200 shadow-sm">
           {/* Logo */}
           <div className="flex h-16 items-center px-4 border-b border-gray-200">
-            <h1 className="text-xl font-bold text-gradient">DreamFast</h1>
+            <h1 className="text-xl font-bold text-gradient">DreamBeesArt</h1>
           </div>
 
           {/* Navigation */}
@@ -173,7 +173,7 @@ export default function Layout({ children }: LayoutProps) {
           <div className="flex flex-1 gap-x-4 self-stretch lg:gap-x-6">
             <div className="flex flex-1 items-center">
               <h2 className="text-lg font-semibold text-gray-900">
-                {navigation.find(item => item.href === location.pathname)?.name || 'DreamFast'}
+                {navigation.find(item => item.href === location.pathname)?.name || 'DreamBeesArt'}
               </h2>
             </div>
 

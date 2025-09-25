@@ -1,4 +1,4 @@
-# DreamFast Production Pipeline - Main Requirements
+# DreamBeesArt Production Pipeline - Main Requirements
 # ================================================
 # Unified requirements for the main pipeline and ADetailer integration
 # Resolves version conflicts and removes duplicates

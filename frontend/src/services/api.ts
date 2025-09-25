@@ -125,7 +125,7 @@ api.interceptors.response.use(
 )
 
 // API Service Class
-export class DreamFastAPI {
+export class DreamBeesArtAPI {
   // Health and Status
   static async getHealth(): Promise<HealthCheck> {
     const response = await api.get<HealthCheck>('/health')
@@ -583,4 +583,4 @@ export class DreamFastAPI {
   }
 }
 
-export default DreamFastAPI
+export default DreamBeesArtAPI

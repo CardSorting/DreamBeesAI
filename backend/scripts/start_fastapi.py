@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-DreamFast FastAPI Backend Startup Script
+DreamBeesArt FastAPI Backend Startup Script
 ========================================
 
-Simple startup script for the DreamFast Diffusion FastAPI backend.
+Simple startup script for the DreamBeesArt Diffusion FastAPI backend.
 This script provides easy configuration and startup options.
 """
 
@@ -54,7 +54,7 @@ def main():
     time.sleep(2)
     
     parser = argparse.ArgumentParser(
-        description="DreamFast Diffusion FastAPI Backend",
+        description="DreamBeesArt Diffusion FastAPI Backend",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -126,7 +126,7 @@ Examples:
         args.workers = 1
     
     # Print startup information
-    logger.info("🚀 Starting DreamFast Diffusion FastAPI Backend")
+    logger.info("🚀 Starting DreamBeesArt Diffusion FastAPI Backend")
     logger.info(f"📡 Server: http://{args.host}:{args.port}")
     logger.info(f"📚 Documentation: http://{args.host}:{args.port}/docs")
     logger.info(f"📖 ReDoc: http://{args.host}:{args.port}/redoc")

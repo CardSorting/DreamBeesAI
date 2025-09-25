@@ -44,7 +44,7 @@ The Huey consumer is running but not processing tasks because:
 ```python
 # In huey_config.py
 huey = MemoryHuey(
-    name='dreamfast-tasks',
+    name='dreambeesart-tasks',
     storage=MemoryStorage(),
     immediate=True,  # ✅ This works perfectly
     # ... other config

@@ -1,6 +1,6 @@
-# DreamFast Backend
+# DreamBeesArt Backend
 
-This directory contains the FastAPI backend for the DreamFast Diffusion Pipeline.
+This directory contains the FastAPI backend for the DreamBeesArt Diffusion Pipeline.
 
 ## Directory Structure
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { dreamfastAPI } from '@/lib/api/dreamfast';
+import { dreambeesartAPI } from '@/lib/api/dreamfast';
 
 interface AuthStatus {
   authenticated: boolean;
@@ -19,10 +19,10 @@ export default function APITestComponent() {
     setAuthStatus(null);
     
     try {
-      const isConfigured = dreamfastAPI.isApiKeyConfigured();
+      const isConfigured = dreambeesartAPI.isApiKeyConfigured();
       setApiKeyConfigured(isConfigured);
       
-      const status = await dreamfastAPI.testAuthentication();
+      const status = await dreambeesartAPI.testAuthentication();
       setAuthStatus(status);
     } catch (error) {
       setAuthStatus({
@@ -81,7 +81,7 @@ export default function APITestComponent() {
           <div className="bg-yellow-50 border border-yellow-200 rounded-md p-4">
             <h3 className="font-medium text-yellow-800 mb-2">⚠️ API Key Not Configured</h3>
             <p className="text-yellow-700 text-sm">
-              To connect to an external DreamFast backend, you need to set the <code>DREAMFAST_API_KEY</code> 
+              To connect to an external DreamBeesArt backend, you need to set the <code>DREAMBEESART_API_KEY</code> 
               environment variable. Check the deployment documentation for setup instructions.
             </p>
           </div>
@@ -89,7 +89,7 @@ export default function APITestComponent() {
 
         <div className="text-sm text-gray-600">
           <p>
-            <strong>Backend URL:</strong> {process.env.NEXT_PUBLIC_DREAMFAST_API_URL || 'http://localhost:8000'}
+            <strong>Backend URL:</strong> {process.env.NEXT_PUBLIC_DREAMBEESART_API_URL || 'http://localhost:8000'}
           </p>
         </div>
       </div>

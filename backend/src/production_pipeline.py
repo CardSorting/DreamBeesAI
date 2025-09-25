@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Production DreamFast Pipeline with Streaming Enhancements
+Production DreamBeesArt Pipeline with Streaming Enhancements
 ========================================================
 
 Complete production implementation with advanced streaming optimizations.
@@ -1380,7 +1380,7 @@ def list_available_models() -> Dict[str, Any]:
 
 async def main():
     """Main function for command-line usage."""
-    parser = argparse.ArgumentParser(description='Production DreamFast Diffusion Pipeline with Hot Model Switching')
+    parser = argparse.ArgumentParser(description='Production DreamBeesArt Diffusion Pipeline with Hot Model Switching')
 
     # Model selection (either by name or path)
     model_group = parser.add_mutually_exclusive_group()
@@ -1455,7 +1455,7 @@ async def main():
         elif args.model_name:
             model_name = args.model_name
 
-        logger.info("🎯 Starting Production DreamFast Pipeline with Hot Model Switching")
+        logger.info("🎯 Starting Production DreamBeesArt Pipeline with Hot Model Switching")
         if model_path:
             logger.info(f"📁 Model Path: {model_path}")
         elif model_name:

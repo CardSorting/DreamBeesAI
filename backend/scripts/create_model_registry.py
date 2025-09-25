@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Create model registry for DreamFast RunPod worker
+Create model registry for DreamBeesArt RunPod worker
 """
 import json
 import os

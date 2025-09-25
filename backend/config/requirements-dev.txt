@@ -1,4 +1,4 @@
-# DreamFast Development Requirements
+# DreamBeesArt Development Requirements
 # ===================================
 # Local development requirements (excludes RunPod SDK)
 # Use this for local development and testing

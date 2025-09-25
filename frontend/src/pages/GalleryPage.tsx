@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamFastAPI } from '../services/api'
+import { DreamBeesArtAPI } from '../services/api'
 
 interface SavedImage {
   filename: string
@@ -39,7 +39,7 @@ export default function GalleryPage() {
     
     try {
       console.log('🔄 Loading gallery images...')
-      const result = await DreamFastAPI.getSavedImages()
+      const result = await DreamBeesArtAPI.getSavedImages()
       console.log('📸 Gallery API result:', result)
       
       if (result.success && result.images) {
@@ -93,9 +93,9 @@ export default function GalleryPage() {
     }
   }
 
-  // Extract date from filename (dreamfast-2024-01-15T14-30-25-123Z.png)
+  // Extract date from filename (dreambeesart-2024-01-15T14-30-25-123Z.png)
   const extractDateFromFilename = (filename: string): string => {
-    const match = filename.match(/dreamfast-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.png/)
+    const match = filename.match(/dreambeesart-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.png/)
     if (match) {
       // Convert back to ISO format and create date
       const isoString = match[1].replace(/-/g, ':').replace(/:/g, '-')

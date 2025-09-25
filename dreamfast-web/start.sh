@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# DreamFast Web - Next.js Fullstack Application Startup Script
+# DreamBeesArt Web - Next.js Fullstack Application Startup Script
 
 # Change to the directory where this script is located
 cd "$(dirname "$0")"
 
-echo "🚀 Starting DreamFast Web Application..."
+echo "🚀 Starting DreamBeesArt Web Application..."
 
 # Check if Node.js is installed
 if ! command -v node &> /dev/null; then
@@ -33,7 +33,7 @@ if [ ! -f ".env.local" ]; then
     echo "⚠️  Environment file not found. Copying from example..."
     cp env.example .env.local
     echo "📝 Please configure your .env.local file with the correct values:"
-    echo "   - DREAMFAST_API_URL: Your external FastAPI backend URL"
+    echo "   - DREAMBEESART_API_URL: Your external FastAPI backend URL"
     echo "   - NEXTAUTH_SECRET: A secure secret key"
     echo "   - Database and OAuth credentials (optional)"
     echo ""

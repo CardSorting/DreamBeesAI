@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamFastAPI } from '../services/api'
+import { DreamBeesArtAPI } from '../services/api'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
 import { sessionManager } from '../services/session'
 import ModelSelector from '../components/ModelSelector'
@@ -77,8 +77,8 @@ export default function GeneratePage() {
       // No feedback message to avoid covering the button
       
       // Submit task asynchronously (non-blocking)
-      const taskResponse = await DreamFastAPI.submitGenerationTask({
-        model: selectedModel?.name || 'dreamfast-sdxl-1.0',
+      const taskResponse = await DreamBeesArtAPI.submitGenerationTask({
+        model: selectedModel?.name || 'dreambeesart-sdxl-1.0',
         prompt: formData.prompt,
         negative_prompt: formData.negative_prompt || undefined,
         n: 1,
@@ -125,7 +125,7 @@ export default function GeneratePage() {
     
     const poll = async () => {
       try {
-        const status = await DreamFastAPI.getTaskStatus(taskId)
+        const status = await DreamBeesArtAPI.getTaskStatus(taskId)
         
         // Update progress and status
         if (status.progress !== undefined) {
@@ -233,7 +233,7 @@ export default function GeneratePage() {
   // Function to update queue statistics
   const updateQueueStats = async () => {
     try {
-      const stats = await DreamFastAPI.getQueueStats()
+      const stats = await DreamBeesArtAPI.getQueueStats()
       setQueueStats(stats)
     } catch (error) {
       console.error('Failed to update queue stats:', error)
@@ -279,7 +279,7 @@ export default function GeneratePage() {
   useEffect(() => {
     const loadModels = async () => {
       try {
-        const response = await DreamFastAPI.getModels()
+        const response = await DreamBeesArtAPI.getModels()
         console.log('Models response:', response)
         
         // Check if response and models exist
@@ -323,7 +323,7 @@ export default function GeneratePage() {
     const loadLoRAModels = async () => {
       try {
         console.log('Loading LoRA models from API...')
-        const response = await DreamFastAPI.getLoRAModels()
+        const response = await DreamBeesArtAPI.getLoRAModels()
         console.log('LoRA models response:', response)
         
         if (!response.success || !response.lora_models) {
@@ -444,8 +444,8 @@ export default function GeneratePage() {
   const handleDownload = () => {
     if (result?.image_data) {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-      const filename = `dreamfast-${timestamp}.png`
-      DreamFastAPI.downloadImage(result.image_data, filename)
+      const filename = `dreambeesart-${timestamp}.png`
+      DreamBeesArtAPI.downloadImage(result.image_data, filename)
     }
   }
 
@@ -453,10 +453,10 @@ export default function GeneratePage() {
   const handleSaveToGallery = async () => {
     if (result?.image_data) {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-      const filename = `dreamfast-${timestamp}.png`
+      const filename = `dreambeesart-${timestamp}.png`
       
       try {
-        const saveResult = await DreamFastAPI.saveImageToPublic(result.image_data, filename)
+        const saveResult = await DreamBeesArtAPI.saveImageToPublic(result.image_data, filename)
         
         if (saveResult.success && saveResult.url) {
           setSavedImageUrl(saveResult.url)
@@ -526,7 +526,7 @@ export default function GeneratePage() {
         {/* Header */}
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Generate Images</h1>
-          <p className="text-gray-600">Create stunning AI artwork with DreamFast</p>
+          <p className="text-gray-600">Create stunning AI artwork with DreamBeesArt</p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -818,7 +818,7 @@ export default function GeneratePage() {
                   <div className="space-y-4">
                     <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
                       <img
-                        src={DreamFastAPI.createImageUrl(result.image_data)}
+                        src={DreamBeesArtAPI.createImageUrl(result.image_data)}
                         alt="Generated image"
                         className="w-full h-full object-contain"
                       />

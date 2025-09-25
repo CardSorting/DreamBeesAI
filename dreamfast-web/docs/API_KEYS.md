@@ -1,6 +1,6 @@
 # API Key Management
 
-DreamFast now supports user-generated API keys that allow developers to access the backend API directly. This feature provides secure, user-specific authentication for external applications and integrations.
+DreamBeesArt now supports user-generated API keys that allow developers to access the backend API directly. This feature provides secure, user-specific authentication for external applications and integrations.
 
 ## Features
 
@@ -91,7 +91,7 @@ const response = await fetch('https://your-backend.com/v1/images/generations', {
     'Content-Type': 'application/json'
   },
   body: JSON.stringify({
-    model: 'dreamfast-sdxl-1.0',
+    model: 'dreambeesart-sdxl-1.0',
     prompt: 'A beautiful landscape',
     size: '1024x1024'
   })
@@ -113,7 +113,7 @@ If you're updating from a version without API key support:
 
 1. Run the database migration:
    ```bash
-   cd dreamfast-web
+   cd dreambeesart-web
    node scripts/migrate-db.js
    ```
 

@@ -1,6 +1,6 @@
 # Session Persistence Implementation
 
-This document describes the implementation of session persistence using Drizzle ORM and SQLite for the DreamFast application.
+This document describes the implementation of session persistence using Drizzle ORM and SQLite for the DreamBeesArt application.
 
 ## Overview
 
@@ -144,7 +144,7 @@ const DEFAULT_PREFERENCES = {
 
 ### Session Settings
 - **Session Timeout**: 24 hours (configurable)
-- **Database Location**: `dreamfast.db` in project root
+- **Database Location**: `dreambeesart.db` in project root
 - **Auto-cleanup**: Expired sessions cleaned on startup
 
 ## Usage Examples

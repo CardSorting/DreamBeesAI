@@ -172,7 +172,7 @@ export default function APIKeyManager({ className = '' }: APIKeyManagerProps) {
             API Key Management
           </h2>
           <p className="text-gray-600 text-sm mt-1">
-            Generate API keys to access the DreamFast backend directly
+            Generate API keys to access the DreamBeesArt backend directly
           </p>
         </div>
         <button
@@ -284,7 +284,7 @@ export default function APIKeyManager({ className = '' }: APIKeyManagerProps) {
           <Key className="h-12 w-12 text-gray-400 mx-auto mb-4" />
           <h3 className="text-lg font-semibold text-gray-900 mb-2">No API Keys</h3>
           <p className="text-gray-600 mb-4">
-            Create your first API key to start using the DreamFast API directly.
+            Create your first API key to start using the DreamBeesArt API directly.
           </p>
           <button
             onClick={() => setShowCreateForm(true)}

@@ -1,5 +1,5 @@
 #!/bin/bash
-# DreamFast Full-Stack Startup Script
+# DreamBeesArt Full-Stack Startup Script
 # Simple wrapper for the Python startup script
 
 set -e
@@ -21,7 +21,7 @@ else
     PYTHON_CMD="python"
 fi
 
-echo "🚀 Starting DreamFast Full-Stack..."
+echo "🚀 Starting DreamBeesArt Full-Stack..."
 echo "📁 Working directory: $SCRIPT_DIR"
 echo "🐍 Using Python: $PYTHON_CMD"
 

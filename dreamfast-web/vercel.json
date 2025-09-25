@@ -7,8 +7,8 @@
   "env": {
     "DATABASE_URL": "@database_url",
     "NEXTAUTH_SECRET": "@nextauth_secret",
-    "DREAMFAST_API_URL": "@dreamfast_api_url",
-    "DREAMFAST_API_KEY": "@dreamfast_api_key",
+    "DREAMBEESART_API_URL": "@dreambeesart_api_url",
+    "DREAMBEESART_API_KEY": "@dreambeesart_api_key",
     "GOOGLE_CLIENT_ID": "@google_client_id",
     "GOOGLE_CLIENT_SECRET": "@google_client_secret",
     "GITHUB_ID": "@github_id",

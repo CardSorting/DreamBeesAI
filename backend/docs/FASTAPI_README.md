@@ -1,6 +1,6 @@
-# DreamFast Diffusion FastAPI Backend
+# DreamBeesArt Diffusion FastAPI Backend
 
-A high-performance FastAPI backend for the DreamFast Diffusion pipeline, providing REST API endpoints for image generation, model management, and image enhancement.
+A high-performance FastAPI backend for the DreamBeesArt Diffusion pipeline, providing REST API endpoints for image generation, model management, and image enhancement.
 
 ## 🚀 Features
 
@@ -68,10 +68,10 @@ Options:
 You can also configure the server using environment variables:
 
 ```bash
-export DREAMFAST_HOST=0.0.0.0
-export DREAMFAST_PORT=8000
-export DREAMFAST_WORKERS=1
-export DREAMFAST_LOG_LEVEL=info
+export DREAMBEESART_HOST=0.0.0.0
+export DREAMBEESART_PORT=8000
+export DREAMBEESART_WORKERS=1
+export DREAMBEESART_LOG_LEVEL=info
 ```
 
 ## 📚 API Endpoints
@@ -368,9 +368,9 @@ CMD ["python", "start_fastapi.py", "--host", "0.0.0.0", "--port", "8000"]
 For production, set appropriate environment variables:
 
 ```bash
-export DREAMFAST_WORKERS=4
-export DREAMFAST_LOG_LEVEL=warning
-export DREAMFAST_LIMIT_MAX_REQUESTS=1000
+export DREAMBEESART_WORKERS=4
+export DREAMBEESART_LOG_LEVEL=warning
+export DREAMBEESART_LIMIT_MAX_REQUESTS=1000
 ```
 
 ## 🧪 Testing

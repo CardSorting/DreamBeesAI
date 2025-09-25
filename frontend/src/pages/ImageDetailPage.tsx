@@ -21,7 +21,7 @@ import {
   Layers,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamFastAPI } from '../services/api'
+import { DreamBeesArtAPI } from '../services/api'
 import { sessionManager } from '../services/session'
 import ConfirmDialog from '../components/ConfirmDialog'
 
@@ -63,7 +63,7 @@ export default function ImageDetailPage() {
     
     try {
       // First, try to get metadata directly by filename
-      const metadataResult = await DreamFastAPI.getImageMetadata(filename)
+      const metadataResult = await DreamBeesArtAPI.getImageMetadata(filename)
       
       if (metadataResult.success && metadataResult.record) {
         setGenerationRecord(metadataResult.record)
@@ -80,7 +80,7 @@ export default function ImageDetailPage() {
         return
       }
 
-      const result = await DreamFastAPI.getSessionHistory(sessionId, 1000) // Get more records to find the image
+      const result = await DreamBeesArtAPI.getSessionHistory(sessionId, 1000) // Get more records to find the image
       
       if (result.success && result.history) {
         // Find the record that matches this image filename
@@ -165,7 +165,7 @@ export default function ImageDetailPage() {
     if (!filename) return
     
     try {
-      const result = await DreamFastAPI.deleteImage(filename)
+      const result = await DreamBeesArtAPI.deleteImage(filename)
       
       if (result.success) {
         toast.success('Image deleted successfully!')

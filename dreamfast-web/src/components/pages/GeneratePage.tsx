@@ -128,7 +128,7 @@ export default function GeneratePage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          model: selectedModel?.name || 'dreamfast-sdxl-1.0',
+          model: selectedModel?.name || 'dreambeesart-sdxl-1.0',
           prompt: formData.prompt,
           negative_prompt: formData.negative_prompt || undefined,
           n: 1,
@@ -418,7 +418,7 @@ export default function GeneratePage() {
   const handleDownload = () => {
     if (result?.image_data) {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `dreamfast-${timestamp}.png`;
+      const filename = `dreambeesart-${timestamp}.png`;
       
       const link = document.createElement('a');
       link.href = `data:image/png;base64,${result.image_data}`;
@@ -471,7 +471,7 @@ export default function GeneratePage() {
     return (
       <div className="max-w-4xl mx-auto px-4">
         <div className="text-center">
-          <h1 className="text-3xl font-bold text-gray-900 mb-4">Welcome to DreamFast</h1>
+          <h1 className="text-3xl font-bold text-gray-900 mb-4">Welcome to DreamBeesArt</h1>
           <p className="text-lg text-gray-600 mb-8">
             Sign in to start generating amazing AI artwork
           </p>
@@ -505,7 +505,7 @@ export default function GeneratePage() {
       {/* Header */}
       <div className="text-center mb-8">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Generate Images</h1>
-        <p className="text-gray-600">Create stunning AI artwork with DreamFast</p>
+        <p className="text-gray-600">Create stunning AI artwork with DreamBeesArt</p>
       </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

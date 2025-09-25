@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-DreamFast Full-Stack Startup Script
+DreamBeesArt Full-Stack Startup Script
 ==================================
 
 This script starts both the FastAPI backend and React frontend with automatic port cleanup.
@@ -254,7 +254,7 @@ def signal_handler(signum, frame, process_manager: ProcessManager):
 def main():
     """Main startup function."""
     parser = argparse.ArgumentParser(
-        description="DreamFast Full-Stack Startup Script",
+        description="DreamBeesArt Full-Stack Startup Script",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
@@ -339,7 +339,7 @@ Examples:
     logging.getLogger().setLevel(getattr(logging, args.log_level.upper()))
     
     # Print startup banner
-    print("🚀 DreamFast Full-Stack Startup")
+    print("🚀 DreamBeesArt Full-Stack Startup")
     print("=" * 40)
     
     # Initialize process manager
@@ -384,7 +384,7 @@ Examples:
         
         # Wait for services to be ready
         if process_manager.wait_for_services():
-            logger.info("🎉 DreamFast is ready!")
+            logger.info("🎉 DreamBeesArt is ready!")
             logger.info("🛑 Press Ctrl+C to stop all services")
             
             # Keep the main thread alive and monitor processes

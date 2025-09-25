@@ -10,7 +10,7 @@ export default function APIKeysPage() {
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-2">API Keys</h1>
           <p className="text-gray-600">
-            Manage your API keys to access the DreamFast backend directly from your applications.
+            Manage your API keys to access the DreamBeesArt backend directly from your applications.
           </p>
         </div>
         

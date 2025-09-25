@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-DreamFast Frontend Startup Script
+DreamBeesArt Frontend Startup Script
 =================================
 
 Simple script to start the React frontend development server.
@@ -76,7 +76,7 @@ def start_dev_server():
 
 def main():
     """Main startup function."""
-    print("🎨 DreamFast Frontend Startup")
+    print("🎨 DreamBeesArt Frontend Startup")
     print("=" * 40)
     
     # Run port cleanup first to avoid conflicts

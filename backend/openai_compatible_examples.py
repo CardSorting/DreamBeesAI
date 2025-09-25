@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-OpenAI-Compatible API Examples for DreamFast
+OpenAI-Compatible API Examples for DreamBeesArt
 ============================================
 
-This file demonstrates how to use DreamFast's OpenAI-compatible API endpoints
+This file demonstrates how to use DreamBeesArt's OpenAI-compatible API endpoints
 for image generation. The API follows OpenAI's design patterns and can be used
 as a drop-in replacement for OpenAI's image generation API.
 
@@ -23,8 +23,8 @@ import time
 from typing import Dict, Any, Optional, List
 from pathlib import Path
 
-class DreamFastClient:
-    """OpenAI-compatible client for DreamFast API."""
+class DreamBeesArtClient:
+    """OpenAI-compatible client for DreamBeesArt API."""
     
     def __init__(self, base_url: str = "http://localhost:8000"):
         self.base_url = base_url.rstrip('/')
@@ -62,7 +62,7 @@ class DreamFastClient:
             quality: The quality of the generated images
             style: The style of the generated images
             user: A unique identifier representing your end-user
-            **kwargs: Additional DreamFast-specific parameters
+            **kwargs: Additional DreamBeesArt-specific parameters
         
         Returns:
             OpenAI-compatible response with generated images
@@ -86,7 +86,7 @@ class DreamFastClient:
         if user:
             payload["user"] = user
         
-        # Add DreamFast-specific parameters
+        # Add DreamBeesArt-specific parameters
         for key, value in kwargs.items():
             if value is not None:
                 payload[key] = value
@@ -144,11 +144,11 @@ async def basic_image_generation():
     print("🎨 Basic Image Generation Example")
     print("=" * 50)
     
-    async with DreamFastClient() as client:
+    async with DreamBeesArtClient() as client:
         try:
             # Generate a simple image
             response = await client.create_image(
-                model="dreamfast-sdxl-1.0",
+                model="dreambeesart-sdxl-1.0",
                 prompt="A beautiful sunset over mountains with a lake in the foreground",
                 size="1024x1024",
                 response_format="b64_json"
@@ -173,11 +173,11 @@ async def advanced_image_generation():
     print("\n🚀 Advanced Image Generation Example")
     print("=" * 50)
     
-    async with DreamFastClient() as client:
+    async with DreamBeesArtClient() as client:
         try:
             # Generate with custom parameters
             response = await client.create_image(
-                model="dreamfast-sdxl-1.0",
+                model="dreambeesart-sdxl-1.0",
                 prompt="A majestic dragon flying over a medieval castle, fantasy art style",
                 negative_prompt="blurry, low quality, distorted, ugly",
                 n=2,
@@ -186,7 +186,7 @@ async def advanced_image_generation():
                 quality="hd",
                 style="vivid",
                 user="example-user-123",
-                # DreamFast-specific parameters
+                # DreamBeesArt-specific parameters
                 num_inference_steps=30,
                 guidance_scale=8.0,
                 seed=42,
@@ -217,7 +217,7 @@ async def model_exploration():
     print("\n🔍 Model Exploration Example")
     print("=" * 50)
     
-    async with DreamFastClient() as client:
+    async with DreamBeesArtClient() as client:
         try:
             # Get available models
             models_response = await client.get_models()
@@ -256,7 +256,7 @@ async def error_handling_example():
     print("\n⚠️  Error Handling Example")
     print("=" * 50)
     
-    async with DreamFastClient() as client:
+    async with DreamBeesArtClient() as client:
         # Test invalid model
         try:
             await client.create_image(
@@ -270,7 +270,7 @@ async def error_handling_example():
         # Test invalid size
         try:
             await client.create_image(
-                model="dreamfast-sdxl-1.0",
+                model="dreambeesart-sdxl-1.0",
                 prompt="This should fail",
                 size="999x999"
             )
@@ -280,7 +280,7 @@ async def error_handling_example():
         # Test empty prompt
         try:
             await client.create_image(
-                model="dreamfast-sdxl-1.0",
+                model="dreambeesart-sdxl-1.0",
                 prompt="",
                 size="1024x1024"
             )
@@ -299,12 +299,12 @@ async def batch_generation_example():
         "A futuristic space station orbiting a planet"
     ]
     
-    async with DreamFastClient() as client:
+    async with DreamBeesArtClient() as client:
         tasks = []
         
         for i, prompt in enumerate(prompts):
             task = client.create_image(
-                model="dreamfast-sdxl-1.0",
+                model="dreambeesart-sdxl-1.0",
                 prompt=prompt,
                 size="1024x1024",
                 response_format="b64_json",
@@ -331,11 +331,11 @@ async def batch_generation_example():
 
 async def main():
     """Run all examples."""
-    print("🌟 DreamFast OpenAI-Compatible API Examples")
+    print("🌟 DreamBeesArt OpenAI-Compatible API Examples")
     print("=" * 60)
     
     # Check API health first
-    async with DreamFastClient() as client:
+    async with DreamBeesArtClient() as client:
         try:
             health = await client.get_health()
             print(f"🏥 API Health: {health.get('status', 'Unknown')}")
@@ -344,7 +344,7 @@ async def main():
             print()
         except Exception as e:
             print(f"❌ API health check failed: {e}")
-            print("Make sure DreamFast API is running on http://localhost:8000")
+            print("Make sure DreamBeesArt API is running on http://localhost:8000")
             return
     
     # Run examples

@@ -89,7 +89,7 @@ const ApiDocsPage = () => {
   // Generate dynamic endpoints with available models
   const generateEndpoints = (): ApiEndpoint[] => {
     const availableModels = models?.success ? Object.keys(models.models || {}) : []
-    const firstModel = availableModels.length > 0 ? availableModels[0] : 'dreamfast-sdxl-1.0'
+    const firstModel = availableModels.length > 0 ? availableModels[0] : 'dreambeesart-sdxl-1.0'
     
     return [
     {
@@ -172,7 +172,7 @@ const ApiDocsPage = () => {
         {
           language: 'curl',
           title: 'cURL',
-          code: `curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
+          code: `curl -X POST "https://your-dreambeesart-instance.com/v1/images/generations" \\
   -H "Content-Type: application/json" \\
   -d '{
     "model": "${firstModel}",
@@ -186,7 +186,7 @@ const ApiDocsPage = () => {
         {
           language: 'javascript',
           title: 'JavaScript',
-          code: `const response = await fetch('https://your-dreamfast-instance.com/v1/images/generations', {
+          code: `const response = await fetch('https://your-dreambeesart-instance.com/v1/images/generations', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -210,7 +210,7 @@ console.log(data.data[0].url);`
           code: `import requests
 
 response = requests.post(
-    'https://your-dreamfast-instance.com/v1/images/generations',
+    'https://your-dreambeesart-instance.com/v1/images/generations',
     headers={'Content-Type': 'application/json'},
     json={
         'model': '${firstModel}',
@@ -231,10 +231,10 @@ print(data['data'][0]['url'])`
   }
 
   const quickStartExample = `# Quick Start Example
-curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
+curl -X POST "https://your-dreambeesart-instance.com/v1/images/generations" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "${models?.success && Object.keys(models.models || {}).length > 0 ? Object.keys(models.models || {})[0] : 'dreamfast-sdxl-1.0'}",
+    "model": "${models?.success && Object.keys(models.models || {}).length > 0 ? Object.keys(models.models || {})[0] : 'dreambeesart-sdxl-1.0'}",
     "prompt": "A majestic dragon flying over a medieval castle",
     "size": "1024x1024"
   }'`
@@ -330,7 +330,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
           <h1 className="text-3xl font-bold text-gray-900">API Documentation</h1>
         </div>
         <p className="text-lg text-gray-600">
-          DreamFast provides a RESTful API that's compatible with OpenAI's image generation API format. 
+          DreamBeesArt provides a RESTful API that's compatible with OpenAI's image generation API format. 
           Generate high-quality images using Stable Diffusion models with simple HTTP requests.
         </p>
       </div>
@@ -380,7 +380,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
         <SectionHeader id="overview" title="Overview" icon={FileText}>
           <div className="space-y-4">
             <p className="text-gray-600">
-              DreamFast API is a high-performance image generation service that provides OpenAI-compatible endpoints 
+              DreamBeesArt API is a high-performance image generation service that provides OpenAI-compatible endpoints 
               for creating images using state-of-the-art Stable Diffusion models. Our API supports both SD1.5 and SDXL 
               architectures with advanced features like LoRA support and custom schedulers.
             </p>
@@ -402,14 +402,14 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
         <SectionHeader id="authentication" title="Authentication" icon={Shield}>
           <div className="space-y-4">
             <p className="text-gray-600">
-              DreamFast API uses session-based authentication. Each request is automatically associated with a session, 
+              DreamBeesArt API uses session-based authentication. Each request is automatically associated with a session, 
               and you can optionally provide a user identifier for tracking purposes.
             </p>
             
             <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
               <h3 className="font-semibold text-yellow-900 mb-2">Note</h3>
               <p className="text-yellow-800">
-                Currently, DreamFast API doesn't require API keys for authentication. All requests are handled 
+                Currently, DreamBeesArt API doesn't require API keys for authentication. All requests are handled 
                 through session management. This may change in future versions for production deployments.
               </p>
             </div>
@@ -419,7 +419,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
         <SectionHeader id="quick-start" title="Quick Start" icon={Zap}>
           <div className="space-y-4">
             <p className="text-gray-600">
-              Get started with DreamFast API in minutes. Here's a simple example to generate your first image:
+              Get started with DreamBeesArt API in minutes. Here's a simple example to generate your first image:
             </p>
             
             <CodeBlock
@@ -436,7 +436,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
   "created": 1704067200,
   "data": [
     {
-      "url": "https://your-dreamfast-instance.com/public/generated/dreamfast-2024-01-01T12-00-00-000Z.png",
+      "url": "https://your-dreambeesart-instance.com/public/generated/dreambeesart-2024-01-01T12-00-00-000Z.png",
       "revised_prompt": "A majestic dragon flying over a medieval castle with enhanced details"
     }
   ],
@@ -456,7 +456,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
               <h3 className="font-semibold text-blue-900 mb-2">OpenAI-Compatible API</h3>
               <p className="text-blue-800 text-sm">
-                DreamFast now uses only OpenAI-compatible endpoints. 
+                DreamBeesArt now uses only OpenAI-compatible endpoints. 
               </p>
             </div>
             
@@ -552,7 +552,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
         <SectionHeader id="error-handling" title="Error Handling" icon={Shield}>
           <div className="space-y-4">
             <p className="text-gray-600">
-              DreamFast API uses standard HTTP status codes and returns errors in OpenAI-compatible format.
+              DreamBeesArt API uses standard HTTP status codes and returns errors in OpenAI-compatible format.
             </p>
             
             <div className="space-y-4">
@@ -590,7 +590,7 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
         <SectionHeader id="rate-limits" title="Rate Limits" icon={Clock}>
           <div className="space-y-4">
             <p className="text-gray-600">
-              DreamFast API implements rate limiting to ensure fair usage and system stability.
+              DreamBeesArt API implements rate limiting to ensure fair usage and system stability.
             </p>
             
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
@@ -617,16 +617,16 @@ X-RateLimit-Reset: 1704070800`}
         <SectionHeader id="models" title="Available Models" icon={Code}>
           <div className="space-y-4">
             <p className="text-gray-600">
-              DreamFast supports multiple model architectures optimized for different use cases.
+              DreamBeesArt supports multiple model architectures optimized for different use cases.
             </p>
             
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="border border-gray-200 rounded-lg p-4">
                 <h4 className="font-semibold text-gray-900 mb-2">SDXL Models</h4>
                 <ul className="space-y-1 text-gray-600 text-sm">
-                  <li>• <code>dreamfast-sdxl-1.0</code> - High-quality general purpose</li>
-                  <li>• <code>dreamfast-sdxl-anime</code> - Anime/manga style</li>
-                  <li>• <code>dreamfast-sdxl-realistic</code> - Photorealistic</li>
+                  <li>• <code>dreambeesart-sdxl-1.0</code> - High-quality general purpose</li>
+                  <li>• <code>dreambeesart-sdxl-anime</code> - Anime/manga style</li>
+                  <li>• <code>dreambeesart-sdxl-realistic</code> - Photorealistic</li>
                 </ul>
                 <p className="text-xs text-gray-500 mt-2">
                   Recommended sizes: 1024x1024, 1024x1792, 1792x1024
@@ -636,9 +636,9 @@ X-RateLimit-Reset: 1704070800`}
               <div className="border border-gray-200 rounded-lg p-4">
                 <h4 className="font-semibold text-gray-900 mb-2">SD1.5 Models</h4>
                 <ul className="space-y-1 text-gray-600 text-sm">
-                  <li>• <code>dreamfast-sd15-1.0</code> - Fast general purpose</li>
-                  <li>• <code>dreamfast-sd15-anime</code> - Anime style</li>
-                  <li>• <code>dreamfast-sd15-realistic</code> - Realistic portraits</li>
+                  <li>• <code>dreambeesart-sd15-1.0</code> - Fast general purpose</li>
+                  <li>• <code>dreambeesart-sd15-anime</code> - Anime style</li>
+                  <li>• <code>dreambeesart-sd15-realistic</code> - Realistic portraits</li>
                 </ul>
                 <p className="text-xs text-gray-500 mt-2">
                   Recommended sizes: 512x512, 256x256

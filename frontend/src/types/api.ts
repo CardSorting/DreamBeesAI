@@ -1,4 +1,4 @@
-// API Types for DreamFast Diffusion Backend
+// API Types for DreamBeesArt Diffusion Backend
 
 export interface ApiResponse<T = any> {
   success: boolean
@@ -16,7 +16,7 @@ export interface ImageGenerationRequest {
   quality?: 'standard' | 'hd'
   style?: 'vivid' | 'natural'
   user?: string
-  // DreamFast-specific extensions
+  // DreamBeesArt-specific extensions
   negative_prompt?: string
   num_inference_steps?: number
   guidance_scale?: number
