@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { 
@@ -26,6 +26,7 @@ export default function GalleryPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [initialLoad, setInitialLoad] = useState(true)
+  const hasLoadedRef = useRef(false)
 
 
   // Load saved images
@@ -126,7 +127,11 @@ export default function GalleryPage() {
 
   // Load images on component mount
   useEffect(() => {
-    loadImages(false) // Don't show success toast on initial load
+    // Prevent duplicate calls in React.StrictMode
+    if (!hasLoadedRef.current) {
+      hasLoadedRef.current = true
+      loadImages(false) // Don't show success toast on initial load
+    }
   }, [])
 
   return (
