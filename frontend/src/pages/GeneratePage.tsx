@@ -34,7 +34,7 @@ export default function GeneratePage() {
   const [availableLoRAModels, setAvailableLoRAModels] = useState<LoRAModel[]>([])
   const [selectedLoRA, setSelectedLoRA] = useState<LoRAModel | null>(null)
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
-  const [progressInterval, setProgressInterval] = useState<number | null>(null)
+  const [progressInterval] = useState<number | null>(null)
   const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string>('')
   const [elapsedTime, setElapsedTime] = useState<number>(0)
@@ -485,26 +485,6 @@ export default function GeneratePage() {
     setFormData(prev => ({ ...prev, seed: randomSeed }))
   }
 
-  // Reset for new generation
-  const handleNewGeneration = () => {
-    setResult(null)
-    setError(null)
-    setProgress(0)
-    setCurrentStep('')
-    setCurrentPhase('')
-    setSavedImageUrl(null)
-    setElapsedTime(0)
-    setIsGenerating(false)
-    setStartTime(null)
-    setCurrentTaskId(null)
-    setSubmittedTasks([])
-    
-    // Clear any existing progress interval
-    if (progressInterval) {
-      clearInterval(progressInterval)
-      setProgressInterval(null)
-    }
-  }
 
   // Timer for elapsed time during generation
   useEffect(() => {
@@ -888,13 +868,6 @@ export default function GeneratePage() {
                       >
                         <Save className="h-4 w-4 mr-2" />
                         {savedImageUrl ? 'Saved to Gallery' : 'Save to Gallery'}
-                      </button>
-                      <button
-                        onClick={handleNewGeneration}
-                        className="btn-outline flex-1"
-                      >
-                        <Sparkles className="h-4 w-4 mr-2" />
-                        New Image
                       </button>
                     </div>
                   </div>
