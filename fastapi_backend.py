@@ -456,6 +456,8 @@ async def save_generation_to_session(
         record_id = await session_manager.save_generation(session_id, generation_data)
         logger.info(f"✅ Saved generation record {record_id} with image_path: {image_path}")
         
+        return image_path  # Return the image path for the frontend
+        
     except Exception as e:
         logger.error(f"❌ Failed to save generation to session: {e}")
         raise

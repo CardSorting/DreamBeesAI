@@ -157,18 +157,10 @@ export default function GeneratePage() {
           
           toast.success('Image generated successfully!')
           
-          // Auto-save to gallery
-          if (result.image_data) {
-            const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-            const filename = `dreamfast-${timestamp}.png`
-            
-            const saveResult = await DreamFastAPI.saveImageToPublic(result.image_data, filename)
-            if (saveResult.success) {
-              setSavedImageUrl(saveResult.url || null)
-              toast.success('Image saved to gallery!')
-            } else {
-              console.warn('Failed to save image to gallery:', saveResult.error)
-            }
+          // Set the saved image URL from the backend response
+          if (result.saved_image_url) {
+            setSavedImageUrl(result.saved_image_url)
+            toast.success('Image saved to gallery!')
           }
           
           // Reset generation state

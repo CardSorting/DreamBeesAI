@@ -143,14 +143,18 @@ class SimpleTaskExecutor:
                         # Create request object from request_data
                         request = ImageGenerationRequest(**request_data_for_db)
                         
-                        # Save to database
-                        loop.run_until_complete(save_generation_to_session(
+                        # Save to database and get the saved image path
+                        saved_image_path = loop.run_until_complete(save_generation_to_session(
                             session_id=session_id,
                             request=request,
                             metadata=response_data['metadata'],
                             image_data=response_data.get('image_data'),
                             api_only=False  # This is a regular UI request, not API-only
                         ))
+                        
+                        # Add the saved image path to the response data
+                        if saved_image_path:
+                            response_data['saved_image_url'] = saved_image_path
                         
                         logger.info(f"✅ Saved generation record to database for task {task_id}")
                         

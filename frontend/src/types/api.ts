@@ -210,6 +210,7 @@ export interface StreamingProgress {
   success?: boolean
   image_data?: string
   metadata?: GenerationMetadata
+  saved_image_url?: string
   error?: string
 }
 
