@@ -824,6 +824,95 @@ export default function GeneratePage() {
               </div>
             </div>
 
+
+            {/* Error */}
+            {error && (
+              <div className="card border-red-200 bg-red-50">
+                <div className="card-body">
+                  <p className="text-red-800">{error}</p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column - Results */}
+          <div className="space-y-6">
+            {result && result.image_data ? (
+              <div className="card">
+                <div className="card-header">
+                  <h2 className="text-lg font-semibold text-gray-900">Generated Image</h2>
+                </div>
+                <div className="card-body">
+                  <div className="space-y-4">
+                    <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
+                      <img
+                        src={DreamFastAPI.createImageUrl(result.image_data)}
+                        alt="Generated image"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    
+                    {savedImageUrl && (
+                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4">
+                        <div className="flex items-center text-green-800">
+                          <Save className="h-4 w-4 mr-2" />
+                          <span className="text-sm font-medium">Image saved to gallery!</span>
+                        </div>
+                        <a 
+                          href={savedImageUrl} 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-xs text-green-600 hover:text-green-800 underline"
+                        >
+                          View in gallery
+                        </a>
+                      </div>
+                    )}
+                    
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleDownload}
+                        className="btn-primary flex-1"
+                      >
+                        <Download className="h-4 w-4 mr-2" />
+                        Download
+                      </button>
+                      <button
+                        onClick={handleSaveToGallery}
+                        className={`flex-1 ${
+                          savedImageUrl 
+                            ? 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200' 
+                            : 'btn-outline'
+                        }`}
+                        title="Save to gallery for later viewing"
+                      >
+                        <Save className="h-4 w-4 mr-2" />
+                        {savedImageUrl ? 'Saved to Gallery' : 'Save to Gallery'}
+                      </button>
+                      <button
+                        onClick={handleNewGeneration}
+                        className="btn-outline flex-1"
+                      >
+                        <Sparkles className="h-4 w-4 mr-2" />
+                        New Image
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="card">
+                <div className="card-body">
+                  <div className="aspect-square bg-gray-100 rounded-lg flex items-center justify-center">
+                    <div className="text-center text-gray-500">
+                      <Sparkles className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                      <p>Your generated image will appear here</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Queue Status Section */}
             {(queueStats || currentTaskId) && (
               <div className="card border-2 border-blue-200 shadow-lg">
@@ -1015,104 +1104,6 @@ export default function GeneratePage() {
                       </div>
                     )}
 
-                    {/* Enhanced Motivational Message */}
-                    {currentPhase === 'processing' && (
-                      <div className="text-center">
-                        <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-4 border border-purple-100">
-                          <div className="text-base text-purple-700 italic font-medium">
-                            "Every great artwork starts with a single brushstroke..." 🖌️
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Error */}
-            {error && (
-              <div className="card border-red-200 bg-red-50">
-                <div className="card-body">
-                  <p className="text-red-800">{error}</p>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right Column - Results */}
-          <div className="space-y-6">
-            {result && result.image_data ? (
-              <div className="card">
-                <div className="card-header">
-                  <h2 className="text-lg font-semibold text-gray-900">Generated Image</h2>
-                </div>
-                <div className="card-body">
-                  <div className="space-y-4">
-                    <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
-                      <img
-                        src={DreamFastAPI.createImageUrl(result.image_data)}
-                        alt="Generated image"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    
-                    {savedImageUrl && (
-                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 mb-4">
-                        <div className="flex items-center text-green-800">
-                          <Save className="h-4 w-4 mr-2" />
-                          <span className="text-sm font-medium">Image saved to gallery!</span>
-                        </div>
-                        <a 
-                          href={savedImageUrl} 
-                          target="_blank" 
-                          rel="noopener noreferrer"
-                          className="text-xs text-green-600 hover:text-green-800 underline"
-                        >
-                          View in gallery
-                        </a>
-                      </div>
-                    )}
-                    
-                    <div className="flex gap-2">
-                      <button
-                        onClick={handleDownload}
-                        className="btn-primary flex-1"
-                      >
-                        <Download className="h-4 w-4 mr-2" />
-                        Download
-                      </button>
-                      <button
-                        onClick={handleSaveToGallery}
-                        className={`flex-1 ${
-                          savedImageUrl 
-                            ? 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200' 
-                            : 'btn-outline'
-                        }`}
-                        title="Save to gallery for later viewing"
-                      >
-                        <Save className="h-4 w-4 mr-2" />
-                        {savedImageUrl ? 'Saved to Gallery' : 'Save to Gallery'}
-                      </button>
-                      <button
-                        onClick={handleNewGeneration}
-                        className="btn-outline flex-1"
-                      >
-                        <Sparkles className="h-4 w-4 mr-2" />
-                        New Image
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="card">
-                <div className="card-body">
-                  <div className="aspect-square bg-gray-100 rounded-lg flex items-center justify-center">
-                    <div className="text-center text-gray-500">
-                      <Sparkles className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                      <p>Your generated image will appear here</p>
-                    </div>
                   </div>
                 </div>
               </div>
