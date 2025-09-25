@@ -18,6 +18,7 @@ import {
 import toast from 'react-hot-toast'
 import API from '../services/api'
 import { ModelsResponse } from '../types/api'
+import ModelCarousel from '../components/ModelCarousel'
 
 interface CodeExample {
   language: string
@@ -537,33 +538,14 @@ curl -X POST "https://your-dreamfast-instance.com/v1/images/generations" \\
 
         <SectionHeader id="available-models" title="Available Models" icon={Zap}>
           <div className="space-y-6">
-            {loading ? (
-              <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                <span className="ml-3 text-gray-600">Loading available models...</span>
-              </div>
-            ) : models?.success && models.models ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {Object.entries(models.models).map(([modelName, modelInfo]) => (
-                  <div key={modelName} className="border border-gray-200 rounded-lg p-4 bg-gray-50">
-                    <h3 className="font-semibold text-gray-900 mb-2">{modelName}</h3>
-                    <div className="space-y-2 text-sm text-gray-600">
-                      <p><span className="font-medium">Architecture:</span> {modelInfo.architecture}</p>
-                      <p><span className="font-medium">Size:</span> {modelInfo.size_gb?.toFixed(2)} GB</p>
-                      {modelInfo.is_fallback && (
-                        <p className="text-blue-600 font-medium">⭐ Default Model</p>
-                      )}
-                      <p><span className="font-medium">Recommended Steps:</span> {modelInfo.recommended_steps?.default || 'N/A'}</p>
-                      <p><span className="font-medium">Recommended CFG:</span> {modelInfo.recommended_cfg?.default || 'N/A'}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-gray-600">
-                <p>Failed to load available models. Please check your connection.</p>
-              </div>
-            )}
+            <p className="text-gray-600">
+              Browse through all available models with their specifications and recommended settings. 
+              Use the navigation controls to explore different models.
+            </p>
+            <ModelCarousel 
+              models={models?.success && models.models ? models.models : {}} 
+              loading={loading} 
+            />
           </div>
         </SectionHeader>
 
