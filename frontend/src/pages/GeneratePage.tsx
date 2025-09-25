@@ -987,48 +987,6 @@ export default function GeneratePage() {
                       
                     </div>
 
-                    {/* Enhanced Phase Journey */}
-                    <div className="space-y-4">
-                      <h4 className="text-base font-semibold text-gray-700 text-center">Creation Journey</h4>
-                      <div className="flex items-center justify-between px-4">
-                        {[
-                          { id: 'initializing', name: 'Setup', icon: Brain, emoji: '🧠', color: 'blue' },
-                          { id: 'processing', name: 'Paint', icon: Palette, emoji: '🎨', color: 'purple' },
-                          { id: 'finalizing', name: 'Polish', icon: Zap, emoji: '✨', color: 'yellow' }
-                        ].map((phase, index) => {
-                          const isActive = currentPhase === phase.id
-                          const isCompleted = ['initializing', 'processing', 'finalizing'].indexOf(currentPhase) > index
-                          
-                          return (
-                            <div key={phase.id} className="flex flex-col items-center space-y-3 flex-1 relative">
-                              <div className={`w-14 h-14 rounded-full flex items-center justify-center text-xl shadow-lg transition-all duration-300 ${
-                                isActive
-                                  ? `bg-gradient-to-r from-${phase.color}-500 to-${phase.color}-600 text-white animate-pulse shadow-${phase.color}-200`
-                                  : isCompleted
-                                  ? 'bg-gradient-to-r from-green-500 to-green-600 text-white shadow-green-200'
-                                  : 'bg-gray-200 text-gray-400 shadow-gray-100'
-                              }`}>
-                                {isCompleted ? '✓' : phase.emoji}
-                              </div>
-                              <div className={`text-sm font-semibold text-center px-2 py-1 rounded-lg ${
-                                isActive 
-                                  ? `bg-${phase.color}-100 text-${phase.color}-800` 
-                                  : isCompleted 
-                                  ? 'bg-green-100 text-green-800' 
-                                  : 'bg-gray-100 text-gray-500'
-                              }`}>
-                                {phase.name}
-                              </div>
-                              {index < 2 && (
-                                <div className={`absolute top-7 left-1/2 w-full h-1 rounded-full transform translate-x-1/2 ${
-                                  isCompleted ? 'bg-gradient-to-r from-green-500 to-green-400' : 'bg-gray-200'
-                                }`}></div>
-                              )}
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
 
                     {/* Enhanced Model and Settings Info */}
                     {selectedModel && (
