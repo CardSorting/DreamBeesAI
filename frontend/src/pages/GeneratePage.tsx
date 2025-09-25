@@ -942,51 +942,54 @@ export default function GeneratePage() {
                         </div>
                       </div>
 
-                      {/* User Prompt and Settings Display */}
-                      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-500 space-y-2">
-                        <div className="bg-white/70 rounded-lg p-3 border border-indigo-100">
-                          <div className="flex items-center justify-center space-x-2 text-indigo-700 mb-2">
-                            <Sparkles className="h-4 w-4" />
-                            <span className="text-xs font-semibold">Your Prompt</span>
+                      {/* Clean Information Display */}
+                      <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-500">
+                        <div className="bg-white/80 rounded-lg p-3 border border-gray-200">
+                          {/* Prompt */}
+                          <div className="mb-3">
+                            <div className="flex items-center space-x-1 text-gray-700 mb-1">
+                              <Sparkles className="h-3 w-3" />
+                              <span className="text-xs font-semibold">Prompt</span>
+                            </div>
+                            <p className="text-xs text-gray-800 leading-relaxed line-clamp-2">
+                              {formData.prompt}
+                            </p>
                           </div>
-                          <p className="text-xs text-gray-800 font-medium leading-relaxed">
-                            {formData.prompt}
-                          </p>
+                          
+                          {/* Settings in a clean row */}
+                          <div className="flex items-center justify-between text-xs">
+                            <div className="flex items-center space-x-3">
+                              <div>
+                                <span className="text-gray-500">Model:</span>
+                                <span className="font-semibold text-gray-800 ml-1">{selectedModel?.name}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-500">Size:</span>
+                                <span className="font-semibold text-gray-800 ml-1">{formData.width}×{formData.height}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center space-x-3">
+                              <div>
+                                <span className="text-gray-500">Steps:</span>
+                                <span className="font-semibold text-gray-800 ml-1">{formData.num_inference_steps}</span>
+                              </div>
+                              <div>
+                                <span className="text-gray-500">CFG:</span>
+                                <span className="font-semibold text-gray-800 ml-1">{formData.guidance_scale}</span>
+                              </div>
+                            </div>
+                          </div>
+                          
+                          {/* LoRA if present */}
+                          {selectedLoRA && (
+                            <div className="mt-2 pt-2 border-t border-gray-200">
+                              <div className="text-xs">
+                                <span className="text-gray-500">LoRA:</span>
+                                <span className="font-semibold text-gray-800 ml-1">{selectedLoRA.name} ({formData.additional_lora_scale})</span>
+                              </div>
+                            </div>
+                          )}
                         </div>
-                        
-                        {/* Model and Settings Info */}
-                        {selectedModel && (
-                          <div className="bg-white/70 rounded-lg p-2 border border-gray-200">
-                            <div className="flex items-center justify-center space-x-2 text-gray-700 mb-2">
-                              <Brain className="h-3 w-3" />
-                              <span className="text-xs font-semibold">Settings</span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-1 text-xs">
-                              <div className="bg-white/50 rounded px-2 py-1">
-                                <div className="font-semibold text-gray-600 text-[10px]">Model</div>
-                                <div className="font-bold text-gray-800 truncate text-[10px]">{selectedModel.name}</div>
-                              </div>
-                              <div className="bg-white/50 rounded px-2 py-1">
-                                <div className="font-semibold text-gray-600 text-[10px]">Steps</div>
-                                <div className="font-bold text-gray-800 text-[10px]">{formData.num_inference_steps}</div>
-                              </div>
-                              <div className="bg-white/50 rounded px-2 py-1">
-                                <div className="font-semibold text-gray-600 text-[10px]">Size</div>
-                                <div className="font-bold text-gray-800 text-[10px]">{formData.width}×{formData.height}</div>
-                              </div>
-                              <div className="bg-white/50 rounded px-2 py-1">
-                                <div className="font-semibold text-gray-600 text-[10px]">CFG</div>
-                                <div className="font-bold text-gray-800 text-[10px]">{formData.guidance_scale}</div>
-                              </div>
-                            </div>
-                            {selectedLoRA && (
-                              <div className="mt-2 bg-white/50 rounded px-2 py-1">
-                                <div className="font-semibold text-gray-600 text-[10px]">LoRA</div>
-                                <div className="font-bold text-gray-800 text-[10px]">{selectedLoRA.name} ({formData.additional_lora_scale})</div>
-                              </div>
-                            )}
-                          </div>
-                        )}
                       </div>
                     </div>
                   </div>
