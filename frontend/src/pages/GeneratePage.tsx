@@ -901,12 +901,12 @@ export default function GeneratePage() {
                 </div>
               </div>
             ) : submittedTasks.length === 0 ? (
-              <div className="card">
+              <div className="card transition-all duration-500 ease-in-out">
                 <div className="card-body">
-                  <div className="aspect-square bg-gray-100 rounded-lg flex items-center justify-center">
-                    <div className="text-center text-gray-500">
-                      <Sparkles className="h-12 w-12 mx-auto mb-2 opacity-50" />
-                      <p>Your generated image will appear here</p>
+                  <div className="aspect-square bg-gray-100 rounded-lg flex items-center justify-center transition-all duration-500 ease-in-out">
+                    <div className="text-center text-gray-500 transition-all duration-500 ease-in-out">
+                      <Sparkles className="h-12 w-12 mx-auto mb-2 opacity-50 transition-all duration-500 ease-in-out" />
+                      <p className="transition-all duration-500 ease-in-out">Your generated image will appear here</p>
                     </div>
                   </div>
                 </div>
@@ -985,125 +985,82 @@ export default function GeneratePage() {
 
             {/* Enhanced Progress with Friendly Experience - Only show when actually processing */}
             {(isGenerating && (currentPhase === 'initializing' || currentPhase === 'processing' || currentPhase === 'finalizing' || currentPhase === 'complete' || currentPhase === 'error')) && (
-              <div className="card border-2 border-gradient-to-r from-purple-200 to-pink-200 shadow-lg">
+              <div className="card animate-in fade-in-0 slide-in-from-bottom-4 duration-500 ease-out">
                 <div className="card-body">
-                  <div className="space-y-8">
-                    {/* Main Status with Friendly Message */}
-                    <div className="text-center space-y-4">
+                  <div className="aspect-square bg-gradient-to-br from-purple-50 to-blue-50 rounded-lg flex items-center justify-center border-2 border-purple-200 transition-all duration-500 ease-in-out">
+                    <div className="text-center space-y-4 max-w-sm animate-in fade-in-0 slide-in-from-bottom-2 duration-700 ease-out delay-200">
+                      {/* Main Status with Friendly Message */}
                       <div className="flex items-center justify-center">
-                        <div className={`p-4 rounded-full ${
+                        <div className={`p-3 rounded-full transition-all duration-500 ease-in-out ${
                           currentPhase === 'initializing' ? 'bg-blue-100' :
                           currentPhase === 'processing' ? 'bg-purple-100' :
                           currentPhase === 'finalizing' ? 'bg-yellow-100' :
                           currentPhase === 'complete' ? 'bg-green-100' :
                           'bg-red-100'
                         }`}>
-                          {currentPhase === 'initializing' && <Brain className="h-10 w-10 animate-pulse text-blue-600" />}
-                          {currentPhase === 'processing' && <Palette className="h-10 w-10 animate-bounce text-purple-600" />}
-                          {currentPhase === 'finalizing' && <Zap className="h-10 w-10 animate-pulse text-yellow-600" />}
-                          {currentPhase === 'complete' && <CheckCircle className="h-10 w-10 text-green-600 animate-bounce" />}
-                          {currentPhase === 'error' && <AlertCircle className="h-10 w-10 text-red-600" />}
+                          {currentPhase === 'initializing' && <Brain className="h-8 w-8 animate-pulse text-blue-600 transition-all duration-500" />}
+                          {currentPhase === 'processing' && <Palette className="h-8 w-8 animate-bounce text-purple-600 transition-all duration-500" />}
+                          {currentPhase === 'finalizing' && <Zap className="h-8 w-8 animate-pulse text-yellow-600 transition-all duration-500" />}
+                          {currentPhase === 'complete' && <CheckCircle className="h-8 w-8 text-green-600 animate-bounce transition-all duration-500" />}
+                          {currentPhase === 'error' && <AlertCircle className="h-8 w-8 text-red-600 transition-all duration-500" />}
                         </div>
                       </div>
-                      <div className="space-y-2">
-                        <h3 className="text-xl font-bold text-gray-800">
+                      
+                      <div className="space-y-2 animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-300">
+                        <h3 className="text-lg font-bold text-gray-800 transition-all duration-500">
                           {currentPhase === 'initializing' && '🧠 Preparing Magic'}
                           {currentPhase === 'processing' && '🎨 Creating Art'}
                           {currentPhase === 'finalizing' && '✨ Adding Polish'}
                           {currentPhase === 'complete' && '🎉 Complete!'}
                           {currentPhase === 'error' && '😅 Oops!'}
                         </h3>
-                        <p className="text-base text-gray-600 leading-relaxed max-w-md mx-auto">
+                        <p className="text-sm text-gray-600 leading-relaxed transition-all duration-500">
                           {currentStep}
                         </p>
                       </div>
+
+                      {/* Compact Progress Bar */}
+                      <div className="space-y-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-400">
+                        <div className="relative">
+                          <div className="h-2 rounded-full overflow-hidden bg-gray-200 transition-all duration-500">
+                            <div 
+                              className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 transition-all duration-1000 ease-out"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                        </div>
+                        
+                        {/* Compact Time Counter */}
+                        <div className="flex items-center justify-center space-x-2 text-blue-700 transition-all duration-500">
+                          <Clock className="h-4 w-4" />
+                          <span className="text-lg font-bold font-mono">
+                            {formatTimeRemaining(elapsedTime)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Compact Settings Info */}
+                      {selectedModel && (
+                        <div className="grid grid-cols-2 gap-2 text-xs animate-in fade-in-0 slide-in-from-bottom-1 duration-600 ease-out delay-500">
+                          <div className="bg-white/70 rounded px-2 py-1 transition-all duration-500 hover:bg-white/90">
+                            <div className="font-semibold text-gray-600">Model</div>
+                            <div className="font-bold text-gray-800 truncate">{selectedModel.name}</div>
+                          </div>
+                          <div className="bg-white/70 rounded px-2 py-1 transition-all duration-500 hover:bg-white/90">
+                            <div className="font-semibold text-gray-600">Steps</div>
+                            <div className="font-bold text-gray-800">{formData.num_inference_steps}</div>
+                          </div>
+                          <div className="bg-white/70 rounded px-2 py-1 transition-all duration-500 hover:bg-white/90">
+                            <div className="font-semibold text-gray-600">Size</div>
+                            <div className="font-bold text-gray-800">{formData.width}×{formData.height}</div>
+                          </div>
+                          <div className="bg-white/70 rounded px-2 py-1 transition-all duration-500 hover:bg-white/90">
+                            <div className="font-semibold text-gray-600">CFG</div>
+                            <div className="font-bold text-gray-800">{formData.guidance_scale}</div>
+                          </div>
+                        </div>
+                      )}
                     </div>
-
-                    {/* User Prompt Display */}
-                    <div className="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-2xl p-6 shadow-md border border-indigo-100">
-                      <div className="text-center space-y-3">
-                        <div className="flex items-center justify-center space-x-2 text-indigo-700 mb-2">
-                          <Sparkles className="h-5 w-5" />
-                          <span className="text-base font-semibold">Your Prompt</span>
-                        </div>
-                        <div className="bg-white rounded-xl p-4 shadow-sm border border-indigo-100">
-                          <p className="text-gray-800 font-medium leading-relaxed">
-                            {formData.prompt}
-                          </p>
-                        </div>
-                        {formData.negative_prompt && (
-                          <div className="text-center">
-                            <div className="text-xs text-gray-500 mb-1">Negative Prompt</div>
-                            <div className="bg-gray-50 rounded-lg p-3 text-sm text-gray-600 italic">
-                              {formData.negative_prompt}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Enhanced Progress Bar */}
-                    <div className="space-y-6">
-                      <div className="relative">
-                        <div className="h-4 rounded-full overflow-hidden bg-gradient-to-r from-gray-100 to-gray-200 shadow-inner">
-                          <div 
-                            className="h-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 transition-all duration-1000 ease-out relative shadow-lg"
-                            style={{ width: `${progress}%` }}
-                          >
-                            <div className="absolute inset-0 bg-white opacity-20 animate-pulse"></div>
-                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-30 animate-pulse"></div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                      {/* Centered Time Counter */}
-                      <div className="flex justify-center">
-                        <div className="bg-gradient-to-r from-blue-50 to-purple-50 rounded-2xl p-6 shadow-md border border-blue-100">
-                          <div className="text-center space-y-2">
-                            <div className="flex items-center justify-center space-x-2 text-blue-700 mb-2">
-                              <Clock className="h-5 w-5" />
-                              <span className="text-sm font-semibold">Elapsed Time</span>
-                            </div>
-                            <div className="text-3xl font-bold text-blue-800 font-mono">
-                              {formatTimeRemaining(elapsedTime)}
-                            </div>
-                            <div className="text-sm text-blue-600 font-medium">
-                              {currentPhase === 'processing' ? 'Creating your artwork...' : 'Working hard...'}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                      
-                    </div>
-
-
-                    {/* Enhanced Model and Settings Info */}
-                    {selectedModel && (
-                      <div className="bg-gradient-to-r from-gray-50 to-gray-100 rounded-2xl p-6 shadow-md border border-gray-200">
-                        <div className="text-center space-y-4">
-                          <div className="text-base font-semibold text-gray-700 mb-4">Current Settings</div>
-                          <div className="grid grid-cols-2 gap-3 text-sm">
-                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
-                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">Model</div>
-                              <div className="font-bold text-gray-800 truncate">{selectedModel.name}</div>
-                            </div>
-                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
-                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">Steps</div>
-                              <div className="font-bold text-gray-800">{formData.num_inference_steps}</div>
-                            </div>
-                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
-                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">Size</div>
-                              <div className="font-bold text-gray-800">{formData.width}×{formData.height}</div>
-                            </div>
-                            <div className="bg-white rounded-xl px-4 py-3 shadow-sm border border-gray-100">
-                              <div className="font-semibold text-gray-600 text-xs uppercase tracking-wide mb-1">CFG Scale</div>
-                              <div className="font-bold text-gray-800">{formData.guidance_scale}</div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
                   </div>
                 </div>
               </div>
