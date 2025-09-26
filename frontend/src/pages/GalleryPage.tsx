@@ -47,7 +47,7 @@ export default function GalleryPage() {
         const imageList = result.images.map(image => ({
           filename: typeof image === 'string' ? image : image.filename,
           url: typeof image === 'string' ? `/public/generated/${image}` : `/public/generated/${image.filename}`,
-          created_at: typeof image === 'string' ? extractDateFromFilename(image) : image.created_at
+          created_at: typeof image === 'string' ? extractDateFromFilename(image) : formatDate(image.created_at)
         }))
         setImages(imageList)
         console.log('✅ Loaded images:', imageList)
@@ -103,6 +103,17 @@ export default function GalleryPage() {
       return date.toLocaleString()
     }
     return 'Unknown date'
+  }
+
+  // Format ISO date string to readable format
+  const formatDate = (isoString: string): string => {
+    try {
+      const date = new Date(isoString)
+      return date.toLocaleString()
+    } catch (error) {
+      console.error('Error formatting date:', error)
+      return 'Unknown date'
+    }
   }
 
   // Download image

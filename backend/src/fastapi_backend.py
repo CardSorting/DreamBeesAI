@@ -461,7 +461,7 @@ async def save_generation_to_session(
         if image_data:
             timestamp = datetime.utcnow().isoformat().replace(':', '-').replace('.', '-')
             filename = f"dreambeesart-{timestamp}.png"
-            image_path = f"/public/generated/{filename}"
+            image_path = f"/generated/{filename}"
         
         # Auto-save image to gallery FIRST (before saving to database) - skip for API-only requests
         if image_data and image_path and not api_only:
@@ -1235,7 +1235,7 @@ async def save_image(request: SaveImageRequest, session_id: str = Depends(get_cu
         image.save(file_path, "PNG")
         
         # Create public URL
-        public_url = f"/public/generated/{request.filename}"
+        public_url = f"/generated/{request.filename}"
         
         # Update the most recent generation record for this session to point to this image
         try:
@@ -1436,29 +1436,93 @@ async def get_preference_endpoint(session_id: str, key: str):
 
 @app.get("/gallery/images")
 async def get_gallery_images():
-    """Get list of saved images in the gallery."""
+    """Get list of saved images in the gallery with metadata."""
     try:
         generated_dir = frontend_public_path / "generated"
         
         if not generated_dir.exists():
             return {"success": True, "images": []}
         
-        # Get all PNG files from the generated directory
-        image_files = []
+        # Get all PNG files from the generated directory with metadata
+        image_objects = []
         for file_path in generated_dir.glob("*.png"):
             if file_path.is_file():
-                image_files.append(file_path.name)
+                # Get file stats for creation date
+                stat = file_path.stat()
+                created_at = datetime.fromtimestamp(stat.st_ctime).isoformat()
+                
+                # Extract date from filename if it follows the pattern
+                filename = file_path.name
+                date_from_filename = None
+                if filename.startswith("dreambeesart-") and filename.endswith(".png"):
+                    # Try to extract date from filename pattern: dreambeesart-2024-01-15T14-30-25-123Z.png
+                    import re
+                    match = re.match(r'dreambeesart-(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z)\.png', filename)
+                    if match:
+                        # Convert filename timestamp to ISO format
+                        timestamp_str = match.group(1)
+                        # Replace dashes with colons for time part
+                        iso_str = timestamp_str.replace('-', ':', 2).replace('-', '.', 1)
+                        try:
+                            date_from_filename = datetime.fromisoformat(iso_str).isoformat()
+                        except ValueError:
+                            pass
+                
+                # Use date from filename if available, otherwise use file creation time
+                final_created_at = date_from_filename or created_at
+                
+                image_objects.append({
+                    "id": filename,  # Use filename as ID for consistency
+                    "filename": filename,
+                    "path": str(file_path),
+                    "size": stat.st_size,
+                    "created_at": final_created_at,
+                    "metadata": None
+                })
         
-        # Sort by filename (which includes timestamp) in descending order (newest first)
-        image_files.sort(reverse=True)
+        # Sort by creation date in descending order (newest first)
+        image_objects.sort(key=lambda x: x["created_at"], reverse=True)
         
-        logger.info(f"Found {len(image_files)} images in gallery")
+        logger.info(f"Found {len(image_objects)} images in gallery")
         
-        return {"success": True, "images": image_files}
+        return {"success": True, "images": image_objects}
         
     except Exception as e:
         logger.error(f"Failed to get gallery images: {e}")
         return {"success": False, "error": str(e)}
+
+@app.get("/generated/{filename}")
+async def serve_generated_image(filename: str):
+    """Dynamically serve generated images without requiring server restart."""
+    try:
+        # Validate filename to prevent directory traversal
+        if not filename or '..' in filename or '/' in filename or '\\' in filename:
+            raise HTTPException(status_code=400, detail="Invalid filename")
+        
+        # Ensure filename has .png extension
+        if not filename.endswith('.png'):
+            filename += '.png'
+        
+        # Construct file path
+        generated_dir = frontend_public_path / "generated"
+        image_path = generated_dir / filename
+        
+        # Check if file exists
+        if not image_path.exists():
+            raise HTTPException(status_code=404, detail="Image not found")
+        
+        # Return the image file
+        return FileResponse(
+            path=str(image_path),
+            media_type="image/png",
+            filename=filename
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed to serve image {filename}: {e}")
+        raise HTTPException(status_code=500, detail="Internal server error")
 
 @app.get("/gallery/image/{filename}/metadata")
 async def get_image_metadata(filename: str, session_id: str = Depends(get_current_session)):
@@ -1468,7 +1532,7 @@ async def get_image_metadata(filename: str, session_id: str = Depends(get_curren
         from database import DATABASE_PATH
         
         # Try to find generation record by exact image path first
-        image_path = f"/public/generated/{filename}"
+        image_path = f"/generated/{filename}"
         
         # Search across ALL sessions, not just the current one
         async with aiosqlite.connect(DATABASE_PATH) as db:
@@ -1598,7 +1662,7 @@ async def fix_image_metadata(filename: str, session_id: str = Depends(get_curren
         import aiosqlite
         from database import DATABASE_PATH
         
-        image_path = f"/public/generated/{filename}"
+        image_path = f"/generated/{filename}"
         
         # Find and update the record that was used as fallback (record without image path)
         async with aiosqlite.connect(DATABASE_PATH) as db:
@@ -1661,7 +1725,7 @@ async def delete_image(filename: str, session_id: str = Depends(get_current_sess
             return {"success": False, "error": "Image file not found"}
         
         # Find and delete the associated database record
-        image_db_path = f"/public/generated/{filename}"
+        image_db_path = f"/generated/{filename}"
         deleted_record_id = None
         
         async with aiosqlite.connect(DATABASE_PATH) as db:

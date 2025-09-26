@@ -494,7 +494,7 @@ export class DreamBeesArtAPI {
   }
 
   // Helper method to get list of saved images
-  static async getSavedImages(): Promise<{ success: boolean; images?: string[]; error?: string }> {
+  static async getSavedImages(): Promise<{ success: boolean; images?: any[]; error?: string }> {
     try {
       console.log('🚀 Making API call to /gallery/images')
       // Use direct axios call since this endpoint is not under /api prefix
