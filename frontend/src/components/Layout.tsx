@@ -10,7 +10,6 @@ import {
   WifiOff,
   Loader2,
   Image as ImageIcon,
-  BookOpen,
 } from 'lucide-react'
 import { DreamBeesArtAPI } from '../services/api'
 import { SystemStatus } from '../types/api'
@@ -24,7 +23,6 @@ const navigation = [
   { name: 'Home', href: '/', icon: Palette },
   { name: 'Gallery', href: '/gallery', icon: ImageIcon },
   { name: 'Models', href: '/models', icon: Settings },
-  { name: 'API Docs', href: '/api-docs', icon: BookOpen },
 ]
 
 export default function Layout({ children }: LayoutProps) {
