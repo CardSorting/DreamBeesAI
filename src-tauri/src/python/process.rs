@@ -59,29 +59,6 @@ impl PythonProcessManager {
         Ok(())
     }
 
-    pub async fn stop(&self) -> AppResult<()> {
-        let mut is_running = self.is_running.lock().await;
-        if !*is_running {
-            return Ok(());
-        }
-
-        log::info!("Stopping Python FastAPI backend...");
-
-        let mut process = self.process.lock().await;
-        if let Some(mut child) = process.take() {
-            // Try graceful shutdown first
-            if let Err(e) = child.kill() {
-                log::warn!("Failed to kill Python process gracefully: {}", e);
-            }
-            
-            // Wait for process to exit
-            let _ = child.wait();
-        }
-
-        *is_running = false;
-        log::info!("Python FastAPI backend stopped");
-        Ok(())
-    }
 
     pub async fn is_running(&self) -> bool {
         let is_running = self.is_running.lock().await;
@@ -195,11 +172,6 @@ impl PythonProcessManager {
         Ok(format!("{}{}", base_url, endpoint))
     }
 
-    pub async fn restart(&self) -> AppResult<()> {
-        self.stop().await?;
-        sleep(Duration::from_secs(2)).await;
-        self.start().await
-    }
 }
 
 impl Drop for PythonProcessManager {

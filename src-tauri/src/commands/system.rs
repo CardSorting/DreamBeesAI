@@ -122,33 +122,6 @@ pub async fn get_system_status(
     }
 }
 
-#[tauri::command]
-pub async fn get_auth_status(
-    python_manager: State<'_, PythonProcessManager>,
-) -> Result<ApiResponse<AuthStatus>, String> {
-    log::info!("Getting auth status");
-    
-    match python_manager.send_command("get_auth_status", serde_json::Value::Null).await {
-        Ok(response) => {
-            if response.success {
-                let auth_status: AuthStatus = serde_json::from_value(
-                    response.data.unwrap_or(serde_json::Value::Null)
-                ).unwrap_or_else(|_| AuthStatus {
-                    authenticated: false,
-                    method: "none".to_string(),
-                    message: "unknown".to_string(),
-                });
-                Ok(ApiResponse::success(auth_status))
-            } else {
-                Ok(ApiResponse::error(response.error.unwrap_or("Unknown error".to_string())))
-            }
-        }
-        Err(e) => {
-            log::error!("Failed to get auth status: {}", e);
-            Ok(ApiResponse::error(e.to_string()))
-        }
-    }
-}
 
 #[tauri::command]
 pub async fn cleanup_resources(

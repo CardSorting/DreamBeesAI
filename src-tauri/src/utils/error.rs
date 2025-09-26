@@ -33,37 +33,6 @@ impl AppError {
         Self::new(message, ErrorType::PythonCommunicationError)
     }
 
-    pub fn model_error(message: String) -> Self {
-        Self::new(message, ErrorType::ModelError)
-    }
-
-    pub fn generation_error(message: String) -> Self {
-        Self::new(message, ErrorType::GenerationError)
-    }
-
-    pub fn session_error(message: String) -> Self {
-        Self::new(message, ErrorType::SessionError)
-    }
-
-    pub fn file_system_error(message: String) -> Self {
-        Self::new(message, ErrorType::FileSystemError)
-    }
-
-    pub fn configuration_error(message: String) -> Self {
-        Self::new(message, ErrorType::ConfigurationError)
-    }
-
-    pub fn network_error(message: String) -> Self {
-        Self::new(message, ErrorType::NetworkError)
-    }
-
-    pub fn validation_error(message: String) -> Self {
-        Self::new(message, ErrorType::ValidationError)
-    }
-
-    pub fn internal_error(message: String) -> Self {
-        Self::new(message, ErrorType::InternalError)
-    }
 }
 
 impl std::fmt::Display for AppError {
