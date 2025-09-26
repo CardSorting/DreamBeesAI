@@ -11,7 +11,7 @@ import {
   Loader2,
   Image as ImageIcon,
 } from 'lucide-react'
-import { DreamBeesArtAPI } from '../services/api'
+import DreamBeesArtAPIAdapter from '../services/api-adapter'
 import { SystemStatus } from '../types/api'
 import toast from 'react-hot-toast'
 
@@ -35,7 +35,7 @@ export default function Layout({ children }: LayoutProps) {
   useEffect(() => {
     const checkStatus = async () => {
       try {
-        const status = await DreamBeesArtAPI.getStatus()
+        const status = await DreamBeesArtAPIAdapter.getStatus()
         setSystemStatus(status)
         setIsOnline(true)
       } catch (error) {

@@ -1,0 +1,33 @@
+[package]
+name = "dreambeesart"
+version = "1.0.0"
+description = "DreamBeesArt - AI Image Generation Desktop App"
+authors = ["DreamBeesArt Team"]
+license = "MIT"
+repository = "https://github.com/dreambeesart/dreambeesart"
+edition = "2021"
+rust-version = "1.77.2"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.4.1" }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.8.5" }
+tauri-plugin-log = "2"
+tokio = { version = "1.0", features = ["full"] }
+anyhow = "1.0"
+uuid = { version = "1.0", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+base64 = "0.22"
+image = "0.25"
+walkdir = "2.4"
+reqwest = { version = "0.12", features = ["json"] }

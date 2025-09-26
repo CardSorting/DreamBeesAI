@@ -13,7 +13,7 @@ import {
   PlayCircle
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamBeesArtAPI, QueueStatusResponse } from '../services/api'
+import DreamBeesArtAPIAdapterAdapter from '../services/api-adapter'
 import { SystemStatus, HealthCheck } from '../types/api'
 
 export default function StatusPage() {
@@ -29,8 +29,8 @@ export default function StatusPage() {
       
       // Load system status and queue status in parallel
       const [status, queue] = await Promise.all([
-        DreamBeesArtAPI.getStatus(),
-        DreamBeesArtAPI.getQueueStatus()
+        DreamBeesArtAPIAdapter.getStatus(),
+        DreamBeesArtAPIAdapter.getQueueStatus()
       ])
       
       setSystemStatus(status)

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { RefreshCw, Download, Loader2, CheckCircle, XCircle, Upload, Trash2, Search, Filter, SortAsc, SortDesc } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamBeesArtAPI } from '../services/api'
+import DreamBeesArtAPIAdapterAdapter from '../services/api-adapter'
 import { ModelInfo } from '../types/api'
 import ModelSelector from '../components/ModelSelector'
 
@@ -38,13 +38,13 @@ export default function ModelsPage() {
     try {
       setIsLoading(true)
       setError(null)
-      const response = await DreamBeesArtAPI.getModels()
+      const response = await DreamBeesArtAPIAdapter.getModels()
       const modelList = Object.values(response.models)
       setModels(modelList)
       
       // Try to get current model info
       try {
-        const status = await DreamBeesArtAPI.getStatus()
+        const status = await DreamBeesArtAPIAdapter.getStatus()
         if (status.current_model) {
           const currentModel = modelList.find(m => m.name === status.current_model)
           if (currentModel) {
@@ -75,7 +75,7 @@ export default function ModelsPage() {
 
     try {
       setIsSwitchingModel(true)
-      const result = await DreamBeesArtAPI.switchModel({ model_name: selectedModel.name })
+      const result = await DreamBeesArtAPIAdapter.switchModel({ model_name: selectedModel.name })
       
       if (result.success) {
         toast.success(`Switched to ${selectedModel.name}`)
@@ -98,7 +98,7 @@ export default function ModelsPage() {
 
     try {
       setIsLoadingModel(true)
-      const result = await DreamBeesArtAPI.loadModel(selectedModel.name)
+      const result = await DreamBeesArtAPIAdapter.loadModel(selectedModel.name)
       
       if (result.success) {
         toast.success(`Model ${selectedModel.name} loaded successfully`)
@@ -144,7 +144,7 @@ export default function ModelsPage() {
       setIsUploading(true)
       setUploadProgress(0)
       
-      const result = await DreamBeesArtAPI.uploadModel(
+      const result = await DreamBeesArtAPIAdapter.uploadModel(
         selectedFile,
         modelType,
         (progress) => setUploadProgress(progress)
@@ -174,7 +174,7 @@ export default function ModelsPage() {
     }
 
     try {
-      const result = await DreamBeesArtAPI.deleteModel(modelName)
+      const result = await DreamBeesArtAPIAdapter.deleteModel(modelName)
       
       if (result.success) {
         toast.success(result.message || 'Model deleted successfully')

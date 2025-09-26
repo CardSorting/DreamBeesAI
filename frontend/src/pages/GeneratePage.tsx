@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Download, Sparkles, RefreshCw, Square, Monitor, Smartphone, Maximize, ChevronDown, ChevronUp, Save, Clock, CheckCircle, AlertCircle, Zap, Brain, Palette, Activity } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamBeesArtAPI } from '../services/api'
+import DreamBeesArtAPIAdapter from '../services/api-adapter'
 import { GenerationFormData, ModelInfo, LoRAModel } from '../types/api'
 import { sessionManager } from '../services/session'
 import ModelSelector from '../components/ModelSelector'
@@ -77,7 +77,7 @@ export default function GeneratePage() {
       // No feedback message to avoid covering the button
       
       // Submit task asynchronously (non-blocking)
-      const taskResponse = await DreamBeesArtAPI.submitGenerationTask({
+      const taskResponse = await DreamBeesArtAPIAdapter.submitGenerationTask({
         model: selectedModel?.name || 'dreambeesart-sdxl-1.0',
         prompt: formData.prompt,
         negative_prompt: formData.negative_prompt || undefined,
@@ -125,7 +125,7 @@ export default function GeneratePage() {
     
     const poll = async () => {
       try {
-        const status = await DreamBeesArtAPI.getTaskStatus(taskId)
+        const status = await DreamBeesArtAPIAdapter.getTaskStatus(taskId)
         
         // Update progress and status
         if (status.progress !== undefined) {
@@ -233,7 +233,7 @@ export default function GeneratePage() {
   // Function to update queue statistics
   const updateQueueStats = async () => {
     try {
-      const stats = await DreamBeesArtAPI.getQueueStats()
+      const stats = await DreamBeesArtAPIAdapter.getQueueStats()
       setQueueStats(stats)
     } catch (error) {
       console.error('Failed to update queue stats:', error)
@@ -279,7 +279,7 @@ export default function GeneratePage() {
   useEffect(() => {
     const loadModels = async () => {
       try {
-        const response = await DreamBeesArtAPI.getModels()
+        const response = await DreamBeesArtAPIAdapter.getModels()
         console.log('Models response:', response)
         
         // Check if response and models exist
@@ -323,7 +323,7 @@ export default function GeneratePage() {
     const loadLoRAModels = async () => {
       try {
         console.log('Loading LoRA models from API...')
-        const response = await DreamBeesArtAPI.getLoRAModels()
+        const response = await DreamBeesArtAPIAdapter.getLoRAModels()
         console.log('LoRA models response:', response)
         
         if (!response.success || !response.lora_models) {
@@ -445,7 +445,7 @@ export default function GeneratePage() {
     if (result?.image_data) {
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
       const filename = `dreambeesart-${timestamp}.png`
-      DreamBeesArtAPI.downloadImage(result.image_data, filename)
+      DreamBeesArtAPIAdapter.downloadImage(result.image_data, filename)
     }
   }
 
@@ -456,7 +456,7 @@ export default function GeneratePage() {
       const filename = `dreambeesart-${timestamp}.png`
       
       try {
-        const saveResult = await DreamBeesArtAPI.saveImageToPublic(result.image_data, filename)
+        const saveResult = await DreamBeesArtAPIAdapter.saveImageToPublic(result.image_data, filename)
         
         if (saveResult.success && saveResult.url) {
           setSavedImageUrl(saveResult.url)
@@ -818,7 +818,7 @@ export default function GeneratePage() {
                   <div className="space-y-4">
                     <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden">
                       <img
-                        src={DreamBeesArtAPI.createImageUrl(result.image_data)}
+                        src={DreamBeesArtAPIAdapter.createImageUrl(result.image_data)}
                         alt="Generated image"
                         className="w-full h-full object-contain"
                       />

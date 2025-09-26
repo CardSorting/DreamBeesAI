@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { DreamBeesArtAPI } from '../services/api'
+import DreamBeesArtAPIAdapter from '../services/api-adapter'
 
 interface SavedImage {
   filename: string
@@ -39,15 +39,15 @@ export default function GalleryPage() {
     
     try {
       console.log('🔄 Loading gallery images...')
-      const result = await DreamBeesArtAPI.getSavedImages()
+      const result = await DreamBeesArtAPIAdapter.getSavedImages()
       console.log('📸 Gallery API result:', result)
       
       if (result.success && result.images) {
-        // Convert filenames to full URLs
-        const imageList = result.images.map(filename => ({
-          filename,
-          url: `/public/generated/${filename}`,
-          created_at: extractDateFromFilename(filename)
+        // Convert GalleryImage objects to SavedImage format
+        const imageList = result.images.map(image => ({
+          filename: typeof image === 'string' ? image : image.filename,
+          url: typeof image === 'string' ? `/public/generated/${image}` : `/public/generated/${image.filename}`,
+          created_at: typeof image === 'string' ? extractDateFromFilename(image) : image.created_at
         }))
         setImages(imageList)
         console.log('✅ Loaded images:', imageList)
