@@ -194,6 +194,13 @@ export interface SystemStatus {
   }
 }
 
+export interface QueueStatusResponse {
+  active_tasks: number
+  pending_tasks: number
+  total_queued: number
+  queue_healthy: boolean
+}
+
 export interface HealthCheck {
   status: string
   pipeline_loaded: boolean

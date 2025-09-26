@@ -13,8 +13,8 @@ import {
   PlayCircle
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import DreamBeesArtAPIAdapterAdapter from '../services/api-adapter'
-import { SystemStatus, HealthCheck } from '../types/api'
+import DreamBeesArtAPIAdapter from '../services/api-adapter'
+import { SystemStatus, HealthCheck, QueueStatusResponse } from '../types/api'
 
 export default function StatusPage() {
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null)
@@ -30,7 +30,7 @@ export default function StatusPage() {
       // Load system status and queue status in parallel
       const [status, queue] = await Promise.all([
         DreamBeesArtAPIAdapter.getStatus(),
-        DreamBeesArtAPIAdapter.getQueueStatus()
+        DreamBeesArtAPIAdapter.getQueueStats()
       ])
       
       setSystemStatus(status)
@@ -203,7 +203,7 @@ export default function StatusPage() {
                   <PlayCircle className="h-6 w-6 text-green-600" />
                 </div>
                 <p className="text-2xl font-bold text-green-600">
-                  {queueStatus.queue_stats?.total_active || 0}
+                  {queueStatus.active_tasks || 0}
                 </p>
                 <p className="text-sm text-gray-600">Active Tasks</p>
               </div>
@@ -213,7 +213,7 @@ export default function StatusPage() {
                   <Timer className="h-6 w-6 text-yellow-600" />
                 </div>
                 <p className="text-2xl font-bold text-yellow-600">
-                  {queueStatus.queue_stats?.total_pending || 0}
+                  {queueStatus.pending_tasks || 0}
                 </p>
                 <p className="text-sm text-gray-600">Pending Tasks</p>
               </div>
@@ -223,7 +223,7 @@ export default function StatusPage() {
                   <CheckCircle className="h-6 w-6 text-blue-600" />
                 </div>
                 <p className="text-2xl font-bold text-blue-600">
-                  {queueStatus.queue_stats?.total_completed || 0}
+                  {queueStatus.total_queued || 0}
                 </p>
                 <p className="text-sm text-gray-600">Completed</p>
               </div>
@@ -233,7 +233,7 @@ export default function StatusPage() {
                   <XCircle className="h-6 w-6 text-red-600" />
                 </div>
                 <p className="text-2xl font-bold text-red-600">
-                  {queueStatus.queue_stats?.total_failed || 0}
+                  {queueStatus.queue_healthy ? 0 : 1}
                 </p>
                 <p className="text-sm text-gray-600">Failed</p>
               </div>

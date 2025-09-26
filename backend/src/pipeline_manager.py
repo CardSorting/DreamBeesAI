@@ -206,7 +206,7 @@ class PipelineManager:
     
     def _get_model_path(self, model_name: str) -> str:
         """Get the path for a model."""
-        base_model_dir = Path(__file__).parent / "model"
+        base_model_dir = Path(__file__).parent.parent / "model"
         
         # Check different architecture directories
         for arch_dir in ["SD15", "SDXL", "VPRED"]:
@@ -218,7 +218,7 @@ class PipelineManager:
     
     def _get_architecture(self, model_name: str) -> str:
         """Determine the architecture for a model."""
-        base_model_dir = Path(__file__).parent / "model"
+        base_model_dir = Path(__file__).parent.parent / "model"
         
         if (base_model_dir / "SD15" / f"{model_name}.safetensors").exists():
             return "sd15"

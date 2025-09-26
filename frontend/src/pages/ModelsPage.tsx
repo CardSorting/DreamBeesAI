@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { RefreshCw, Download, Loader2, CheckCircle, XCircle, Upload, Trash2, Search, Filter, SortAsc, SortDesc } from 'lucide-react'
 import toast from 'react-hot-toast'
-import DreamBeesArtAPIAdapterAdapter from '../services/api-adapter'
+import DreamBeesArtAPIAdapter from '../services/api-adapter'
 import { ModelInfo } from '../types/api'
 import ModelSelector from '../components/ModelSelector'
 

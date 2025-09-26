@@ -145,7 +145,7 @@ class ProductionDiffusionPipeline:
         self._chunk_semaphore = asyncio.Semaphore(self.streaming_config.max_concurrent_chunks)
 
         # LoRA configuration
-        self.sdxl_lora_path = Path(__file__).parent / "model" / "SDXL" / "LoRA" / "add-detail-xl.safetensors"
+        self.sdxl_lora_path = Path(__file__).parent.parent / "model" / "SDXL" / "LoRA" / "add-detail-xl.safetensors"
         self.lora_loaded = False
 
         # Performance tracking
@@ -218,7 +218,7 @@ class ProductionDiffusionPipeline:
     def _discover_models(self) -> Dict[str, Dict[str, Any]]:
         """Discover available models in all architecture directories."""
         models = {}
-        base_model_dir = Path(__file__).parent / "model"
+        base_model_dir = Path(__file__).parent.parent / "model"
 
         # SD1.5 models - prioritize GALFreak as fallback
         sd15_dir = base_model_dir / "SD15"
@@ -1284,7 +1284,7 @@ class ProductionDiffusionPipeline:
 
 def list_available_models() -> Dict[str, Any]:
     """List all available models without initializing the pipeline."""
-    base_model_dir = Path(__file__).parent / "model"
+    base_model_dir = Path(__file__).parent.parent / "model"
     models = {}
 
     # SD1.5 models

@@ -3,7 +3,7 @@ import DreamBeesArtTauriAPI from './tauri-api'
 
 // Check if we're running in Tauri environment
 const isTauri = () => {
-  return typeof window !== 'undefined' && window.__TAURI__ !== undefined
+  return typeof window !== 'undefined' && (window as any).__TAURI__ !== undefined
 }
 
 // API Adapter that automatically switches between REST and Tauri APIs

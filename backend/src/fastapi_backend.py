@@ -591,7 +591,7 @@ async def list_lora_models():
     """List all available LoRA models."""
     try:
         # Get LoRA directory path
-        model_base_path = Path(__file__).parent / "model" / "SDXL" / "LoRA"
+        model_base_path = Path(__file__).parent.parent / "model" / "SDXL" / "LoRA"
         
         if not model_base_path.exists():
             logger.warning(f"LoRA directory not found: {model_base_path}")
@@ -727,7 +727,7 @@ async def upload_model(
         model_name = Path(file.filename).stem
         
         # Determine target directory based on model type
-        model_base_path = Path(__file__).parent / "model"
+        model_base_path = Path(__file__).parent.parent / "model"
         if model_type == 'LoRA':
             target_dir = model_base_path / "SDXL" / "LoRA"
         else:
@@ -783,7 +783,7 @@ async def delete_model(model_name: str):
     """Delete a model file."""
     try:
         # Find the model file across all directories
-        model_base_path = Path(__file__).parent / "model"
+        model_base_path = Path(__file__).parent.parent / "model"
         model_found = False
         deleted_path = None
         

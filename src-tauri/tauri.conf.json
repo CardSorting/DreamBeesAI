@@ -36,11 +36,6 @@
         "fs:default"
       ]
     },
-    "path": {
-      "permissions": [
-        "path:default"
-      ]
-    },
     "dialog": {
       "permissions": [
         "dialog:default"
