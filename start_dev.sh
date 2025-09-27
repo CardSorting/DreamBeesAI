@@ -13,32 +13,31 @@ echo "🚀 Starting DreamBeesArt Development Environment..."
 # Start backend in background
 echo "📡 Starting backend API server..."
 cd backend
-python3 scripts/start_fullstack.py --backend-only > /dev/null 2>&1 &
+nohup python3 scripts/start_fastapi.py > backend.log 2>&1 &
 BACKEND_PID=$!
 cd ..
 
 # Wait for backend to be ready
 echo "⏳ Waiting for backend to initialize..."
-sleep 10
+sleep 15
 
 # Check if backend is responding
 echo "🔍 Checking backend health..."
-for i in {1..30}; do
+for i in {1..20}; do
     if curl -s http://localhost:8000/status > /dev/null 2>&1; then
         echo "✅ Backend is ready!"
         break
     fi
-    if [ $i -eq 30 ]; then
-        echo "❌ Backend failed to start after 30 attempts"
+    if [ $i -eq 20 ]; then
+        echo "❌ Backend failed to start after 20 attempts"
+        echo "📋 Backend logs:"
+        tail -20 backend/backend.log
         kill $BACKEND_PID 2>/dev/null || true
         exit 1
     fi
-    echo "⏳ Waiting for backend... (attempt $i/30)"
-    sleep 2
+    echo "⏳ Waiting for backend... (attempt $i/20)"
+    sleep 3
 done
-
-# Suppress any remaining backend output
-exec 2>/dev/null
 
 # Start frontend
 echo "🎨 Starting frontend development server..."
