@@ -220,14 +220,14 @@ class ProductionDiffusionPipeline:
         models = {}
         base_model_dir = Path(__file__).parent.parent / "model"
 
-        # SD1.5 models - prioritize GALFreak as fallback
+        # SD1.5 models - prioritize DreamPix as fallback
         sd15_dir = base_model_dir / "SD15"
         if sd15_dir.exists():
-            # First, check for GALFreak.safetensors specifically
-            galfreak_path = sd15_dir / "GALFreak.safetensors"
-            if galfreak_path.exists():
-                models["GALFreak"] = {
-                    "path": galfreak_path,
+            # First, check for DreamPix.safetensors specifically
+            DreamPix_path = sd15_dir / "DreamPix.safetensors"
+            if DreamPix_path.exists():
+                models["DreamPix"] = {
+                    "path": DreamPix_path,
                     "architecture": "sd15",
                     "is_fallback": True,  # Mark as preferred fallback
                     "recommended_resolutions": [
@@ -241,13 +241,13 @@ class ProductionDiffusionPipeline:
                     "recommended_steps": {"min": 20, "max": 50, "default": 20},
                     "recommended_samplers": ["Euler a", "Euler", "DPM++ 2M", "DPM++ SDE", "DDIM", "LMS"]
                 }
-                logger.info(f"📦 Found fallback SD1.5 model: GALFreak ({galfreak_path})")
+                logger.info(f"📦 Found fallback SD1.5 model: DreamPix ({DreamPix_path})")
 
             # Then discover other SD1.5 models
             for model_file in sd15_dir.glob("*.safetensors"):
                 model_name = model_file.stem
-                # Skip GALFreak since we already added it with special properties
-                if model_name == "GALFreak":
+                # Skip DreamPix since we already added it with special properties
+                if model_name == "DreamPix":
                     continue
 
                 models[model_name] = {
@@ -330,10 +330,10 @@ class ProductionDiffusionPipeline:
 
     def get_fallback_model(self) -> Optional[str]:
         """Get the preferred fallback model name."""
-        # First, look for GALFreak specifically
-        if "GALFreak" in self.available_models:
-            logger.info("🎯 Selected GALFreak as fallback model")
-            return "GALFreak"
+        # First, look for DreamPix specifically
+        if "DreamPix" in self.available_models:
+            logger.info("🎯 Selected DreamPix as fallback model")
+            return "DreamPix"
 
         # Then look for any model marked as fallback
         for model_name, model_info in self.available_models.items():
@@ -1292,8 +1292,8 @@ def list_available_models() -> Dict[str, Any]:
     if sd15_dir.exists():
         for model_file in sd15_dir.glob("*.safetensors"):
             model_name = model_file.stem
-            # Check if this is GALFreak (our preferred fallback)
-            is_fallback = model_name == "GALFreak"
+            # Check if this is DreamPix (our preferred fallback)
+            is_fallback = model_name == "DreamPix"
 
             models[model_name] = {
                 "name": model_name,

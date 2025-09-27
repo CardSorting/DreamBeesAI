@@ -193,16 +193,16 @@ class PipelineManager:
     
     def _get_default_model(self) -> str:
         """Get the default model name."""
-        # Try to find GALFreak first (our preferred fallback)
-        if "GALFreak" in self._pipelines:
-            return "GALFreak"
+        # Try to find DreamPix first (our preferred fallback)
+        if "DreamPix" in self._pipelines:
+            return "DreamPix"
         
         # Return first available model
         if self._pipelines:
             return list(self._pipelines.keys())[0]
         
         # Return default
-        return "GALFreak"
+        return "DreamPix"
     
     def _get_model_path(self, model_name: str) -> str:
         """Get the path for a model."""

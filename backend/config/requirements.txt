@@ -84,9 +84,6 @@ tzdata>=2024.1
 h5py>=3.8.0  # For HDF5 output format
 cryptography>=3.4.0  # For checksums
 
-# RunPod Serverless SDK
-runpod>=1.7.0
-
 # FastAPI and web server dependencies
 fastapi>=0.104.0
 uvicorn[standard]>=0.24.0
