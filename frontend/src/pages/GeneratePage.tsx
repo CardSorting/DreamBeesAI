@@ -34,6 +34,7 @@ export default function GeneratePage() {
   const [availableLoRAModels, setAvailableLoRAModels] = useState<LoRAModel[]>([])
   const [selectedLoRA, setSelectedLoRA] = useState<LoRAModel | null>(null)
   const [showNegativePrompt, setShowNegativePrompt] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const [progressInterval] = useState<number | null>(null)
   const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null)
   const [currentPhase, setCurrentPhase] = useState<string>('')
@@ -598,9 +599,20 @@ export default function GeneratePage() {
             {/* Basic Settings */}
             <div className="card">
               <div className="card-header">
-                <h2 className="text-lg font-semibold text-gray-900">Settings</h2>
+                <button
+                  onClick={() => setShowSettings(!showSettings)}
+                  className="flex items-center justify-between w-full text-left"
+                >
+                  <h2 className="text-lg font-semibold text-gray-900">Settings</h2>
+                  {showSettings ? (
+                    <ChevronUp className="h-5 w-5 text-gray-400" />
+                  ) : (
+                    <ChevronDown className="h-5 w-5 text-gray-400" />
+                  )}
+                </button>
               </div>
-              <div className="card-body space-y-4">
+              {showSettings && (
+                <div className="card-body space-y-4">
                 <div>
                   <label className="label">Image Size</label>
                   <div className="grid grid-cols-2 gap-2">
@@ -779,7 +791,8 @@ export default function GeneratePage() {
                     </button>
                   </div>
                 </div>
-              </div>
+                </div>
+              )}
             </div>
 
             {/* Generate Button */}
