@@ -112,7 +112,7 @@ const itemVariants = {
 
 export default function TestimonialsSection() {
   return (
-    <section className="py-24 bg-gradient-to-b from-slate-50 to-white">
+    <section id="testimonials" className="py-24 bg-gradient-to-b from-slate-50 to-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section header */}
         <motion.div
