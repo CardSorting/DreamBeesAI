@@ -212,7 +212,7 @@ export default function QuickStartPage() {
                 </div>
                 <div className="mb-4">
                   <p className="text-sm text-gray-500 mb-2">Prompt:</p>
-                  <p className="text-gray-700 italic">"{example.prompt}"</p>
+                  <p className="text-gray-700 italic">&quot;{example.prompt}&quot;</p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-500 mb-2">Expected Result:</p>
@@ -257,7 +257,7 @@ export default function QuickStartPage() {
         >
           <h2 className="text-3xl font-bold mb-4">Ready to Create?</h2>
           <p className="text-xl mb-8 opacity-90">
-            You're all set! Start generating amazing images with DreamBeesArt.
+            You&apos;re all set! Start generating amazing images with DreamBeesArt.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button 

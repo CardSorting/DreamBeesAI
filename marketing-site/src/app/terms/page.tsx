@@ -46,8 +46,8 @@ export default function TermsOfService() {
                 Agreement to Terms
               </h2>
               <p className="text-gray-700 leading-relaxed">
-                These Terms of Service ("Terms") govern your use of DreamBeesArt software and services 
-                provided by DreamBeesArt ("we," "us," or "our"). By downloading, installing, or using 
+                These Terms of Service (&quot;Terms&quot;) govern your use of DreamBeesArt software and services 
+                provided by DreamBeesArt (&quot;we,&quot; &quot;us,&quot; or &quot;our&quot;). By downloading, installing, or using 
                 our software, you agree to be bound by these Terms.
               </p>
             </section>
@@ -180,11 +180,11 @@ export default function TermsOfService() {
               </h2>
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6">
                 <p className="text-yellow-800 font-medium mb-2">
-                  Software is provided "as is"
+                  Software is provided &quot;as is&quot;
                 </p>
                 <p className="text-yellow-700 mb-4">
-                  DreamBeesArt is provided on an "as is" and "as available" basis. We make no warranties 
-                  regarding the software's performance, reliability, or suitability for your needs.
+                  DreamBeesArt is provided on an &quot;as is&quot; and &quot;as available&quot; basis. We make no warranties 
+                  regarding the software&apos;s performance, reliability, or suitability for your needs.
                 </p>
                 <ul className="text-yellow-700 space-y-1">
                   <li>• No guarantee of uninterrupted operation</li>

@@ -177,7 +177,7 @@ export default function CookiePolicy() {
                 <div>
                   <h3 className="text-lg font-medium text-gray-900 mb-2">Cookie Consent Banner</h3>
                   <p className="text-gray-700">
-                    When you first visit our website, you'll see a cookie consent banner where you can 
+                    When you first visit our website, you&apos;ll see a cookie consent banner where you can 
                     choose which types of cookies to accept. You can change your preferences at any time 
                     by clicking the cookie settings link in our footer.
                   </p>
@@ -199,9 +199,9 @@ export default function CookiePolicy() {
                 </p>
                 <ul className="text-yellow-700 space-y-1">
                   <li>• You may need to log in repeatedly</li>
-                  <li>• Your preferences won't be saved</li>
+                  <li>• Your preferences won&apos;t be saved</li>
                   <li>• Some interactive features may not work</li>
-                  <li>• We can't provide personalized content</li>
+                  <li>• We can&apos;t provide personalized content</li>
                 </ul>
               </div>
             </section>
@@ -216,7 +216,7 @@ export default function CookiePolicy() {
               </p>
               <ul className="text-gray-700 space-y-2">
                 <li>• <strong>Local Storage:</strong> Stores data locally in your browser for faster loading</li>
-                <li>• <strong>Session Storage:</strong> Temporary storage that's cleared when you close your browser</li>
+                <li>• <strong>Session Storage:</strong> Temporary storage that&apos;s cleared when you close your browser</li>
                 <li>• <strong>Web Beacons:</strong> Small images used to track page views and email opens</li>
                 <li>• <strong>Pixel Tags:</strong> Similar to web beacons, used for tracking and analytics</li>
               </ul>
@@ -249,7 +249,7 @@ export default function CookiePolicy() {
                 We may update this Cookie Policy from time to time to reflect changes in our practices 
                 or for other operational, legal, or regulatory reasons. We will notify you of any 
                 significant changes by posting the updated policy on our website and updating the 
-                "Last updated" date.
+                &quot;Last updated&quot; date.
               </p>
             </section>
 

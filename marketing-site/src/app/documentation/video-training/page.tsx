@@ -8,15 +8,13 @@ import {
   CheckCircle, 
   ArrowLeft,
   ExternalLink,
-  Video,
   Clock,
   Users,
   Star,
   Brain,
   Settings,
   Upload,
-  Download,
-  Zap
+  Download
 } from "lucide-react";
 import Link from "next/link";
 

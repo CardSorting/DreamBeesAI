@@ -8,7 +8,6 @@ import {
   CheckCircle, 
   ArrowLeft,
   ExternalLink,
-  Video,
   Clock,
   Users,
   Star,

@@ -9,12 +9,10 @@ import {
   ArrowLeft,
   ExternalLink,
   Code,
-  Play,
   Settings,
   Zap,
   FileText,
-  Download,
-  Upload
+  Download
 } from "lucide-react";
 import Link from "next/link";
 

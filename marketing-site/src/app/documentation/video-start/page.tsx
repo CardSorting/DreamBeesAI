@@ -235,7 +235,7 @@ export default function VideoStartPage() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-2xl font-bold text-gray-900">Getting Started with DreamBeesArt</h2>
-                <p className="text-gray-600">Complete beginner's guide to installing and using DreamBeesArt</p>
+                <p className="text-gray-600">Complete beginner&apos;s guide to installing and using DreamBeesArt</p>
               </div>
               <div className="flex items-center space-x-2">
                 <div className="flex items-center">

@@ -14,8 +14,7 @@ import {
   Monitor,
   Settings,
   Gauge,
-  Thermometer,
-  Battery
+  Thermometer
 } from "lucide-react";
 import Link from "next/link";
 

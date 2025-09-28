@@ -166,7 +166,7 @@ export default function ContactPage() {
               <h1 className="text-4xl md:text-5xl font-bold text-gray-900">Contact Us</h1>
             </div>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto mb-8">
-              We're here to help! Get in touch with our support team for assistance, 
+              We&apos;re here to help! Get in touch with our support team for assistance, 
               feedback, or any questions about DreamBeesArt.
             </p>
             <div className="flex flex-wrap justify-center gap-4">
@@ -237,7 +237,7 @@ export default function ContactPage() {
                 className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg flex items-center"
               >
                 <CheckCircle className="w-5 h-5 text-green-600 mr-3" />
-                <span className="text-green-800">Message sent successfully! We'll get back to you soon.</span>
+                <span className="text-green-800">Message sent successfully! We&apos;ll get back to you soon.</span>
               </motion.div>
             )}
 

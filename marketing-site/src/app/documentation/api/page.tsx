@@ -12,9 +12,7 @@ import {
   Zap,
   Settings,
   Key,
-  Book,
-  Play,
-  Download
+  Book
 } from "lucide-react";
 import Link from "next/link";
 
@@ -429,7 +427,7 @@ export default function ApiPage() {
         >
           <h2 className="text-3xl font-bold mb-4">Get Started with the API</h2>
           <p className="text-xl mb-8 opacity-90">
-            Start building amazing applications with DreamBeesArt's powerful API.
+            Start building amazing applications with DreamBeesArt&apos;s powerful API.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button 

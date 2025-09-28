@@ -9,8 +9,6 @@ import {
   ArrowLeft,
   ExternalLink,
   Play,
-  Pause,
-  Download,
   Settings,
   Clock,
   Zap,

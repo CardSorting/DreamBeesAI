@@ -13,8 +13,6 @@ import {
   Settings,
   Image,
   Play,
-  Download,
-  Folder,
   History
 } from "lucide-react";
 import Link from "next/link";

@@ -263,7 +263,7 @@ export default function RequirementsPage() {
           </div>
           <p className="text-gray-600 mb-8">
             These specifications will provide smooth performance and allow you to take 
-            full advantage of DreamBeesArt's features.
+            full advantage of DreamBeesArt&apos;s features.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {recommendedRequirements.map((req, index) => (
@@ -300,7 +300,7 @@ export default function RequirementsPage() {
           </div>
           <p className="text-gray-600 mb-8">
             GPU acceleration significantly improves generation speed. While not required, 
-            it's highly recommended for the best experience.
+            it&apos;s highly recommended for the best experience.
           </p>
           <div className="space-y-6">
             {gpuRequirements.map((gpu, index) => (

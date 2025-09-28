@@ -62,7 +62,7 @@ export default function PrivacyPolicy() {
                   🎯 Your images never leave your device
                 </p>
                 <p className="text-green-700">
-                  All AI image generation happens locally on your computer. We don't upload, store, or process your images on our servers.
+                  All AI image generation happens locally on your computer. We don&apos;t upload, store, or process your images on our servers.
                 </p>
               </div>
               <ul className="text-gray-700 space-y-2">
@@ -190,7 +190,7 @@ export default function PrivacyPolicy() {
             {/* Children's Privacy */}
             <section>
               <h2 className="text-2xl font-semibold text-gray-900 mb-4">
-                Children's Privacy
+                Children&apos;s Privacy
               </h2>
               <p className="text-gray-700">
                 DreamBeesArt is not intended for children under 13. We do not knowingly collect 
@@ -207,7 +207,7 @@ export default function PrivacyPolicy() {
               <p className="text-gray-700">
                 We may update this Privacy Policy from time to time. We will notify you of any 
                 significant changes by posting the new policy on our website and updating the 
-                "Last updated" date. Your continued use of DreamBeesArt after such changes 
+                &quot;Last updated&quot; date. Your continued use of DreamBeesArt after such changes 
                 constitutes acceptance of the updated policy.
               </p>
             </section>

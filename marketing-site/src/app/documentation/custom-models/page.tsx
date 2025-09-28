@@ -9,7 +9,6 @@ import {
   ArrowLeft,
   ExternalLink,
   Upload,
-  Download,
   Settings,
   Brain,
   Code,
