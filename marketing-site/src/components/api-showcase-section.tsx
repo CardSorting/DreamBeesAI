@@ -109,8 +109,8 @@ export default function ApiShowcaseSection() {
       await navigator.clipboard.writeText(code);
       setCopiedCode(id);
       setTimeout(() => setCopiedCode(null), 2000);
-    } catch (err) {
-      console.error('Failed to copy code');
+    } catch (error) {
+      console.error('Failed to copy code:', error);
     }
   };
 
