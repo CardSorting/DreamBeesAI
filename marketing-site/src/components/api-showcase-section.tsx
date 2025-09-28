@@ -284,8 +284,7 @@ export default function ApiShowcaseSection() {
                 whileTap={{ scale: 0.95 }}
               >
                 <Button 
-                  variant="outline" 
-                  className="border-white text-white hover:bg-white hover:text-blue-600 px-8 py-3 rounded-full font-semibold transition-colors"
+                  className="bg-white text-blue-600 hover:bg-gray-100 px-8 py-3 rounded-full font-semibold transition-colors shadow-lg hover:shadow-xl"
                 >
                   <ArrowRight className="w-5 h-5 mr-2" />
                   Get Started Free
