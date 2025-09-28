@@ -167,8 +167,8 @@ export default function TestimonialsSection() {
         >
           {testimonials.map((testimonial, index) => (
             <motion.div key={index} variants={itemVariants}>
-              <Card className="h-full hover:shadow-xl transition-all duration-300 border-0 shadow-lg bg-white/80 backdrop-blur-sm">
-                <CardContent className="p-6">
+              <Card className="h-full hover:shadow-xl transition-all duration-300 border-0 shadow-lg bg-white/80 backdrop-blur-sm flex flex-col">
+                <CardContent className="p-6 flex flex-col flex-1">
                   {/* Quote icon */}
                   <div className="flex justify-center mb-4">
                     <Quote className="w-8 h-8 text-blue-500 opacity-50" />
@@ -181,10 +181,17 @@ export default function TestimonialsSection() {
                     ))}
                   </div>
 
-                  {/* Content */}
-                  <p className="text-gray-700 mb-6 leading-relaxed text-center">
-                    &ldquo;{testimonial.content}&rdquo;
-                  </p>
+                  {/* Content - Fixed height container */}
+                  <div className="flex-1 flex flex-col justify-center mb-6 min-h-[120px]">
+                    <p className="text-gray-700 leading-relaxed text-center" style={{
+                      display: '-webkit-box',
+                      WebkitLineClamp: 4,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden'
+                    }}>
+                      &ldquo;{testimonial.content}&rdquo;
+                    </p>
+                  </div>
 
                   {/* Highlight */}
                   <div className="text-center mb-4">
@@ -193,8 +200,8 @@ export default function TestimonialsSection() {
                     </Badge>
                   </div>
 
-                  {/* Author */}
-                  <div className="flex items-center justify-center">
+                  {/* Author - Always at bottom */}
+                  <div className="flex items-center justify-center mt-auto">
                     <div className="w-10 h-10 bg-gradient-to-r from-blue-500 to-purple-500 rounded-full flex items-center justify-center text-white font-semibold mr-3">
                       {testimonial.avatar}
                     </div>
