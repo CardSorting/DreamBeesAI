@@ -51,7 +51,7 @@ export default function Navigation() {
             whileHover={{ scale: 1.05 }}
             className="flex items-center"
           >
-            <div className="flex items-center">
+            <a href="/" className="flex items-center">
               <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg flex items-center justify-center mr-3">
                 <Sparkles className="w-5 h-5 text-white" />
               </div>
@@ -60,7 +60,7 @@ export default function Navigation() {
               }`}>
                 DreamBeesArt
               </span>
-            </div>
+            </a>
           </motion.div>
 
           {/* Desktop Navigation */}

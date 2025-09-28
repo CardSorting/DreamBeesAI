@@ -21,16 +21,16 @@ const footerLinks = {
     { name: "Changelog", href: "#changelog" }
   ],
   Support: [
-    { name: "Documentation", href: "#docs" },
-    { name: "Help Center", href: "#help" },
-    { name: "Community", href: "#community" },
-    { name: "Contact", href: "#contact" }
+    { name: "Documentation", href: "/documentation" },
+    { name: "Help Center", href: "/help-center" },
+    { name: "Community", href: "/community" },
+    { name: "Contact", href: "/contact" }
   ],
   Legal: [
-    { name: "Privacy Policy", href: "#privacy" },
-    { name: "Terms of Service", href: "#terms" },
-    { name: "License", href: "#license" },
-    { name: "Cookies", href: "#cookies" }
+    { name: "Privacy Policy", href: "/privacy" },
+    { name: "Terms of Service", href: "/terms" },
+    { name: "License", href: "/license" },
+    { name: "Cookies", href: "/cookies" }
   ]
 };
 
