@@ -12,12 +12,13 @@ import {
   Zap,
   Shield
 } from "lucide-react";
+import Link from "next/link";
 
 const navItems = [
-  { name: "Features", href: "#features" },
-  { name: "Pricing", href: "#pricing" },
-  { name: "Testimonials", href: "#testimonials" },
-  { name: "Download", href: "#download" }
+  { name: "Features", href: "/#features" },
+  { name: "Pricing", href: "/#pricing" },
+  { name: "Testimonials", href: "/#testimonials" },
+  { name: "Download", href: "/#download" }
 ];
 
 export default function Navigation() {
@@ -51,7 +52,7 @@ export default function Navigation() {
             whileHover={{ scale: 1.05 }}
             className="flex items-center"
           >
-            <a href="/" className="flex items-center">
+            <Link href="/" className="flex items-center">
               <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-500 rounded-lg flex items-center justify-center mr-3">
                 <Sparkles className="w-5 h-5 text-white" />
               </div>
@@ -60,7 +61,7 @@ export default function Navigation() {
               }`}>
                 DreamBeesArt
               </span>
-            </a>
+            </Link>
           </motion.div>
 
           {/* Desktop Navigation */}
@@ -100,9 +101,12 @@ export default function Navigation() {
             >
               <Button 
                 className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white"
+                asChild
               >
-                <Download className="w-4 h-4 mr-2" />
-                Download
+                <Link href="/#download">
+                  <Download className="w-4 h-4 mr-2" />
+                  Download
+                </Link>
               </Button>
             </motion.div>
           </div>
@@ -165,9 +169,12 @@ export default function Navigation() {
                 >
                   <Button 
                     className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white"
+                    asChild
                   >
-                    <Download className="w-4 h-4 mr-2" />
-                    Download Now
+                    <Link href="/#download">
+                      <Download className="w-4 h-4 mr-2" />
+                      Download Now
+                    </Link>
                   </Button>
                 </motion.div>
               </div>

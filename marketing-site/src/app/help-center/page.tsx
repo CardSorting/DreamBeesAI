@@ -16,9 +16,10 @@ import {
   Clock,
   Users,
   Zap,
-  Shield
+  Download
 } from "lucide-react";
 import { useState } from "react";
+import Link from "next/link";
 
 const faqCategories = [
   {
@@ -101,28 +102,32 @@ const popularArticles = [
     description: "Complete beginner's guide to creating your first AI-generated artwork",
     category: "Tutorial",
     readTime: "5 min read",
-    icon: BookOpen
+    icon: BookOpen,
+    href: "/documentation/video-start"
   },
   {
     title: "Optimizing Performance Settings",
     description: "Learn how to configure DreamBeesArt for your specific hardware",
     category: "Performance",
     readTime: "8 min read",
-    icon: Zap
+    icon: Zap,
+    href: "/documentation/performance"
   },
   {
     title: "Understanding Prompt Engineering",
     description: "Master the art of writing effective prompts for better results",
     category: "Tips & Tricks",
     readTime: "12 min read",
-    icon: FileText
+    icon: FileText,
+    href: "/documentation/video-advanced"
   },
   {
     title: "Model Comparison Guide",
     description: "Compare different AI models and choose the best one for your needs",
     category: "Reference",
     readTime: "10 min read",
-    icon: BookOpen
+    icon: BookOpen,
+    href: "/documentation/custom-models"
   }
 ];
 
@@ -135,25 +140,25 @@ const supportOptions = [
     href: "https://discord.gg/HUszB2Sppd"
   },
   {
-    title: "Live Chat Support",
-    description: "Chat directly with our support team",
-    icon: MessageCircle,
-    responseTime: "Usually within minutes",
-    href: "#chat"
-  },
-  {
     title: "Video Tutorials",
     description: "Watch step-by-step video guides",
     icon: Video,
     responseTime: "Available 24/7",
-    href: "#videos"
+    href: "/documentation/video-start"
   },
   {
-    title: "Email Support",
+    title: "Troubleshooting Guide",
+    description: "Find solutions to common issues",
+    icon: AlertCircle,
+    responseTime: "Self-service",
+    href: "/documentation/video-troubleshoot"
+  },
+  {
+    title: "Contact Support",
     description: "Send us a detailed message and we'll get back to you",
     icon: FileText,
     responseTime: "Within 24 hours",
-    href: "#email"
+    href: "/contact"
   }
 ];
 
@@ -164,6 +169,21 @@ export default function HelpCenterPage() {
   const toggleFAQ = (index: number) => {
     setExpandedFAQ(expandedFAQ === index ? null : index);
   };
+
+  // Filter FAQ categories and questions based on search query
+  const filteredFAQCategories = faqCategories.map(category => ({
+    ...category,
+    questions: category.questions.filter(faq => 
+      faq.question.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      faq.answer.toLowerCase().includes(searchQuery.toLowerCase())
+    )
+  })).filter(category => category.questions.length > 0);
+
+  // Filter popular articles based on search query
+  const filteredPopularArticles = popularArticles.filter(article =>
+    article.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    article.description.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
@@ -211,15 +231,18 @@ export default function HelpCenterPage() {
           transition={{ duration: 0.6, delay: 0.2 }}
           className="mb-16"
         >
-          <h2 className="text-2xl font-bold text-gray-900 mb-8">Popular Articles</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {popularArticles.map((article, index) => (
-              <motion.a
+          <h2 className="text-2xl font-bold text-gray-900 mb-8">
+            {searchQuery ? `Search Results (${filteredPopularArticles.length})` : "Popular Articles"}
+          </h2>
+          {filteredPopularArticles.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {filteredPopularArticles.map((article, index) => (
+              <motion.div
                 key={index}
-                href="#"
                 whileHover={{ scale: 1.02 }}
                 className="bg-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 border border-gray-100"
               >
+                <Link href={article.href} className="block">
                 <div className="flex items-start justify-between mb-4">
                   <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
                     <article.icon className="w-5 h-5 text-blue-600" />
@@ -234,14 +257,21 @@ export default function HelpCenterPage() {
                   <span className="text-xs text-gray-500">{article.readTime}</span>
                   <ArrowRight className="w-4 h-4 text-gray-400" />
                 </div>
-              </motion.a>
-            ))}
-          </div>
+                </Link>
+              </motion.div>
+              ))}
+            </div>
+          ) : searchQuery ? (
+            <div className="text-center py-12">
+              <p className="text-gray-500 text-lg">No articles found matching your search.</p>
+            </div>
+          ) : null}
         </motion.div>
 
         {/* FAQ Sections */}
         <div className="space-y-12">
-          {faqCategories.map((category, categoryIndex) => (
+          {filteredFAQCategories.length > 0 ? (
+            filteredFAQCategories.map((category, categoryIndex) => (
             <motion.div
               key={categoryIndex}
               initial={{ opacity: 0, y: 20 }}
@@ -287,7 +317,12 @@ export default function HelpCenterPage() {
                 })}
               </div>
             </motion.div>
-          ))}
+            ))
+          ) : searchQuery ? (
+            <div className="text-center py-12">
+              <p className="text-gray-500 text-lg">No FAQ results found matching your search.</p>
+            </div>
+          ) : null}
         </div>
 
         {/* Support Options */}
@@ -300,24 +335,42 @@ export default function HelpCenterPage() {
           <h2 className="text-2xl font-bold text-gray-900 mb-8 text-center">Still Need Help?</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {supportOptions.map((option, index) => (
-              <motion.a
+              <motion.div
                 key={index}
-                href={option.href}
-                target={option.href.startsWith('http') ? '_blank' : undefined}
-                rel={option.href.startsWith('http') ? 'noopener noreferrer' : undefined}
                 whileHover={{ scale: 1.05 }}
                 className="bg-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 border border-gray-100 text-center"
               >
-                <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-4">
-                  <option.icon className="w-6 h-6 text-blue-600" />
-                </div>
-                <h3 className="font-semibold text-gray-900 mb-2">{option.title}</h3>
-                <p className="text-gray-600 text-sm mb-3">{option.description}</p>
-                <div className="flex items-center justify-center text-xs text-gray-500">
-                  <Clock className="w-3 h-3 mr-1" />
-                  {option.responseTime}
-                </div>
-              </motion.a>
+                {option.href.startsWith('http') ? (
+                  <a
+                    href={option.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block"
+                  >
+                    <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+                      <option.icon className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <h3 className="font-semibold text-gray-900 mb-2">{option.title}</h3>
+                    <p className="text-gray-600 text-sm mb-3">{option.description}</p>
+                    <div className="flex items-center justify-center text-xs text-gray-500">
+                      <Clock className="w-3 h-3 mr-1" />
+                      {option.responseTime}
+                    </div>
+                  </a>
+                ) : (
+                  <Link href={option.href} className="block">
+                    <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+                      <option.icon className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <h3 className="font-semibold text-gray-900 mb-2">{option.title}</h3>
+                    <p className="text-gray-600 text-sm mb-3">{option.description}</p>
+                    <div className="flex items-center justify-center text-xs text-gray-500">
+                      <Clock className="w-3 h-3 mr-1" />
+                      {option.responseTime}
+                    </div>
+                  </Link>
+                )}
+              </motion.div>
             ))}
           </div>
         </motion.div>
@@ -329,18 +382,34 @@ export default function HelpCenterPage() {
           transition={{ duration: 0.6, delay: 1.0 }}
           className="mt-16 text-center bg-gradient-to-r from-blue-500 to-purple-500 rounded-2xl p-12 text-white"
         >
-          <h2 className="text-3xl font-bold mb-4">Can't Find What You're Looking For?</h2>
+          <h2 className="text-3xl font-bold mb-4">Can&apos;t Find What You&apos;re Looking For?</h2>
           <p className="text-xl mb-8 opacity-90">
             Our support team is here to help you succeed with DreamBeesArt.
           </p>
-          <Button 
-            variant="secondary" 
-            size="lg"
-            className="bg-white text-blue-600 hover:bg-gray-100"
-          >
-            <MessageCircle className="w-5 h-5 mr-2" />
-            Contact Support
-          </Button>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Button 
+              variant="secondary" 
+              size="lg"
+              className="bg-white text-blue-600 hover:bg-gray-100"
+              asChild
+            >
+              <Link href="/contact">
+                <MessageCircle className="w-5 h-5 mr-2" />
+                Contact Support
+              </Link>
+            </Button>
+            <Button 
+              variant="outline" 
+              size="lg"
+              className="border-white text-white hover:bg-white hover:text-blue-600"
+              asChild
+            >
+              <Link href="/#download">
+                <Download className="w-5 h-5 mr-2" />
+                Download Now
+              </Link>
+            </Button>
+          </div>
         </motion.div>
       </div>
     </div>
