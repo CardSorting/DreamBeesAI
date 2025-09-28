@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Download, Sparkles, Zap, Shield, Star } from "lucide-react";
+import { Download, Zap, Shield, Star, Code } from "lucide-react";
 
 export default function HeroSection() {
   return (
@@ -29,8 +29,8 @@ export default function HeroSection() {
             transition={{ duration: 0.6, delay: 0.2 }}
           >
             <Badge variant="secondary" className="px-4 py-2 text-sm font-medium bg-white/10 backdrop-blur-sm border-white/20 text-white">
-              <Sparkles className="w-4 h-4 mr-2" />
-              AI-Powered Desktop Application
+              <Code className="w-4 h-4 mr-2" />
+              AI Art Generation + OpenAI-Compatible API
             </Badge>
           </motion.div>
 
@@ -55,8 +55,8 @@ export default function HeroSection() {
             transition={{ duration: 0.8, delay: 0.5 }}
             className="text-xl md:text-2xl text-gray-300 max-w-3xl mx-auto leading-relaxed"
           >
-            DreamBeesArt brings professional-grade AI image generation to your desktop. 
-            Generate breathtaking artwork with Stable Diffusion models, all running locally on your machine.
+            DreamBeesArt brings professional-grade AI image generation to your desktop with a powerful API. 
+            Generate breathtaking artwork locally or integrate with your applications using our OpenAI-compatible API.
           </motion.p>
 
           {/* Feature highlights */}
@@ -69,6 +69,10 @@ export default function HeroSection() {
             <div className="flex items-center gap-2">
               <Zap className="w-4 h-4 text-yellow-400" />
               <span>Lightning Fast</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Code className="w-4 h-4 text-blue-400" />
+              <span>OpenAI Compatible API</span>
             </div>
             <div className="flex items-center gap-2">
               <Shield className="w-4 h-4 text-green-400" />
@@ -108,7 +112,7 @@ export default function HeroSection() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8, delay: 1.1 }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-2xl mx-auto pt-8"
+            className="grid grid-cols-1 md:grid-cols-4 gap-8 max-w-3xl mx-auto pt-8"
           >
             <div className="text-center">
               <div className="text-3xl font-bold text-white">10K+</div>
@@ -120,7 +124,11 @@ export default function HeroSection() {
             </div>
             <div className="text-center">
               <div className="text-3xl font-bold text-white">100%</div>
-              <div className="text-gray-400">Local Processing</div>
+              <div className="text-gray-400">OpenAI Compatible</div>
+            </div>
+            <div className="text-center">
+              <div className="text-3xl font-bold text-white">Local</div>
+              <div className="text-gray-400">Processing</div>
             </div>
           </motion.div>
         </motion.div>

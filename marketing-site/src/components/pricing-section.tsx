@@ -20,6 +20,7 @@ const plans = [
       "Up to 512x512 resolution",
       "Local processing",
       "Basic controls",
+      "Desktop app access",
       "Community support"
     ],
     cta: "Download Now",
@@ -41,6 +42,7 @@ const plans = [
       "LoRA model support",
       "Real-time streaming",
       "Session persistence",
+      "Basic API access",
       "Priority support",
       "Commercial license"
     ],
@@ -57,13 +59,15 @@ const plans = [
     badgeColor: "bg-purple-100 text-purple-800",
     features: [
       "All Pro features",
+      "Full OpenAI-Compatible API",
+      "Unlimited API requests",
       "Custom model training",
-      "API access",
       "White-label options",
       "Dedicated support",
       "Custom integrations",
       "Volume licensing",
-      "Training & consultation"
+      "Training & consultation",
+      "SLA guarantee"
     ],
     cta: "Contact Sales",
     ctaVariant: "outline" as const,

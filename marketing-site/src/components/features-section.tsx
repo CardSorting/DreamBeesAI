@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { 
   Cpu, 
   Zap, 
-  Shield, 
   Palette, 
   Download, 
   Settings, 
@@ -15,10 +14,19 @@ import {
   Sparkles,
   Lock,
   Monitor,
-  Wand2
+  Wand2,
+  Code,
+  Globe
 } from "lucide-react";
 
 const features = [
+  {
+    icon: Code,
+    title: "OpenAI-Compatible API",
+    description: "Integrate AI image generation into your applications with our fully compatible OpenAI API. Drop-in replacement for DALL-E with local processing.",
+    badge: "Developer Ready",
+    color: "text-blue-500"
+  },
   {
     icon: Cpu,
     title: "Local AI Processing",
@@ -81,6 +89,13 @@ const features = [
     description: "Automatic session persistence, generation history, and user preferences saved locally on your device.",
     badge: "Persistent",
     color: "text-emerald-400"
+  },
+  {
+    icon: Globe,
+    title: "REST API Access",
+    description: "Full REST API with comprehensive documentation, rate limiting, and enterprise-grade reliability for production applications.",
+    badge: "Enterprise",
+    color: "text-purple-500"
   }
 ];
 
