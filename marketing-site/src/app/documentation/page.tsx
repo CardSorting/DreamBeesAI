@@ -23,10 +23,10 @@ const documentationSections = [
     description: "Learn the basics and get up and running quickly",
     icon: BookOpen,
     items: [
-      { title: "Installation Guide", description: "Step-by-step installation instructions", href: "#installation" },
-      { title: "Quick Start", description: "Create your first AI-generated image", href: "#quickstart" },
-      { title: "System Requirements", description: "Hardware and software requirements", href: "#requirements" },
-      { title: "Troubleshooting", description: "Common issues and solutions", href: "#troubleshooting" }
+      { title: "Installation Guide", description: "Step-by-step installation instructions", href: "/documentation/installation" },
+      { title: "Quick Start", description: "Create your first AI-generated image", href: "/documentation/quickstart" },
+      { title: "System Requirements", description: "Hardware and software requirements", href: "/documentation/requirements" },
+      { title: "Troubleshooting", description: "Common issues and solutions", href: "/documentation/troubleshooting" }
     ]
   },
   {
@@ -34,10 +34,10 @@ const documentationSections = [
     description: "Comprehensive guides for all features",
     icon: FileText,
     items: [
-      { title: "Interface Overview", description: "Understanding the user interface", href: "#interface" },
-      { title: "Model Management", description: "Downloading and managing AI models", href: "#models" },
-      { title: "Generation Settings", description: "Configuring generation parameters", href: "#settings" },
-      { title: "Batch Processing", description: "Generating multiple images at once", href: "#batch" }
+      { title: "Interface Overview", description: "Understanding the user interface", href: "/documentation/interface" },
+      { title: "Model Management", description: "Downloading and managing AI models", href: "/documentation/models" },
+      { title: "Generation Settings", description: "Configuring generation parameters", href: "/documentation/settings" },
+      { title: "Batch Processing", description: "Generating multiple images at once", href: "/documentation/batch" }
     ]
   },
   {
@@ -45,10 +45,10 @@ const documentationSections = [
     description: "Power user features and customization",
     icon: Code,
     items: [
-      { title: "Custom Models", description: "Using your own trained models", href: "#custom-models" },
-      { title: "API Integration", description: "Integrating with external applications", href: "#api" },
-      { title: "Scripting", description: "Automation and scripting capabilities", href: "#scripting" },
-      { title: "Performance Tuning", description: "Optimizing for your hardware", href: "#performance" }
+      { title: "Custom Models", description: "Using your own trained models", href: "/documentation/custom-models" },
+      { title: "API Integration", description: "Integrating with external applications", href: "/documentation/api" },
+      { title: "Scripting", description: "Automation and scripting capabilities", href: "/documentation/scripting" },
+      { title: "Performance Tuning", description: "Optimizing for your hardware", href: "/documentation/performance" }
     ]
   },
   {
@@ -56,17 +56,17 @@ const documentationSections = [
     description: "Watch step-by-step video guides",
     icon: Video,
     items: [
-      { title: "Getting Started Video", description: "Complete walkthrough for beginners", href: "#video-start" },
-      { title: "Advanced Techniques", description: "Professional tips and tricks", href: "#video-advanced" },
-      { title: "Model Training", description: "Training custom models", href: "#video-training" },
-      { title: "Troubleshooting Videos", description: "Visual solutions to common problems", href: "#video-troubleshoot" }
+      { title: "Getting Started Video", description: "Complete walkthrough for beginners", href: "/documentation/video-start" },
+      { title: "Advanced Techniques", description: "Professional tips and tricks", href: "/documentation/video-advanced" },
+      { title: "Model Training", description: "Training custom models", href: "/documentation/video-training" },
+      { title: "Troubleshooting Videos", description: "Visual solutions to common problems", href: "/documentation/video-troubleshoot" }
     ]
   }
 ];
 
 const quickLinks = [
   { title: "Download Latest Version", icon: Download, href: "#download" },
-  { title: "API Documentation", icon: Code, href: "#api-docs" },
+  { title: "API Documentation", icon: Code, href: "/documentation/api" },
   { title: "Discord Community", icon: Users, href: "https://discord.gg/HUszB2Sppd" },
   { title: "Report Bug", icon: MessageSquare, href: "#bug-report" }
 ];
