@@ -16,7 +16,6 @@ import {
 const footerLinks = {
   Product: [
     { name: "Features", href: "#features" },
-    { name: "Pricing", href: "#pricing" },
     { name: "Download", href: "#download" },
     { name: "Changelog", href: "#changelog" }
   ],

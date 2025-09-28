@@ -220,26 +220,6 @@ const sdkLibraries = [
   }
 ];
 
-const rateLimits = [
-  {
-    tier: "Free",
-    requests: "100/month",
-    concurrent: "1",
-    features: ["Basic API access", "Standard support", "Community forum"]
-  },
-  {
-    tier: "Pro",
-    requests: "10,000/month",
-    concurrent: "5",
-    features: ["Priority processing", "Email support", "Advanced features"]
-  },
-  {
-    tier: "Enterprise",
-    requests: "Unlimited",
-    concurrent: "Unlimited",
-    features: ["Dedicated support", "Custom SLA", "On-premise deployment"]
-  }
-];
 
 export default function ApiPage() {
   return (
@@ -439,40 +419,6 @@ export default function ApiPage() {
           </div>
         </motion.div>
 
-        {/* Rate Limits */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 1.0 }}
-          className="mb-16"
-        >
-          <h2 className="text-3xl font-bold text-gray-900 mb-8">Rate Limits & Pricing</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {rateLimits.map((tier, index) => (
-              <div key={index} className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-                <div className="text-center mb-4">
-                  <h3 className="text-lg font-semibold text-gray-900">{tier.tier}</h3>
-                  <p className="text-2xl font-bold text-indigo-600">{tier.requests}</p>
-                  <p className="text-sm text-gray-500">requests per month</p>
-                </div>
-                <div className="space-y-2 mb-6">
-                  {tier.features.map((feature, featureIndex) => (
-                    <div key={featureIndex} className="flex items-center text-gray-600">
-                      <CheckCircle className="w-4 h-4 text-indigo-500 mr-2 flex-shrink-0" />
-                      {feature}
-                    </div>
-                  ))}
-                </div>
-                <Button 
-                  variant={tier.tier === 'Pro' ? 'default' : 'outline'}
-                  className="w-full"
-                >
-                  {tier.tier === 'Free' ? 'Get Started' : 'Upgrade'}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </motion.div>
 
         {/* API Documentation CTA */}
         <motion.div
